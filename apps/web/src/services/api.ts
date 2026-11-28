@@ -227,6 +227,106 @@ function adaptModuleDetail(raw: Record<string, any>): import('@/types').ModuleDe
   }
 }
 
+/** Profil Laravel (`UserProfileResource`) vers `UserProfile`. Tolère un payload partiel. */
+function adaptProfile(raw: Record<string, any> = {}, progression: Record<string, any> = {}): import('@/types').UserProfile {
+  const fullName = String(raw.nom ?? raw.name ?? '').trim()
+  const parts = fullName ? fullName.split(/\s+/) : []
+  const roles = Array.isArray(raw.roles)
+    ? (raw.roles.map((r: { code?: string } | string) => (typeof r === 'string' ? r : r?.code)).filter(Boolean) as import('@/types').UserRole[])
+    : []
+  const track = (raw.voie ?? 'codeur') as import('@/types').TrackCode
+  const xp = Number(progression.xp_total ?? raw.xp ?? 0)
+  const floor = Number(progression.xp_threshold ?? 0)
+  const toNext = Number(progression.xp_to_next_level ?? 0)
+  return {
+    id: Number(raw.id ?? 0),
+    firstName: parts[0] ?? String(raw.pseudonyme ?? ''),
+    lastName: parts.slice(1).join(' '),
+    displayName: fullName || String(raw.pseudonyme ?? ''),
+    pseudonym: String(raw.pseudonyme ?? fullName),
+    email: String(raw.email ?? ''),
+    studentCode: String(raw.matricule ?? ''),
+    program: String(raw.filiere ?? ''),
+    cohort: String(raw.promotion ?? ''),
+    roles,
+    level: Number(progression.level_no ?? raw.niveau ?? 1),
+    levelTitle: String(progression.level_title ?? ''),
+    xp,
+    xpToNextLevel: toNext,
+    levelFloor: floor,
+    levelCeiling: xp + toNext,
+    germs: Number(raw.germes ?? 0),
+    streakDays: 0,
+    bestStreak: 0,
+    questsCompleted: 0,
+    questsInProgress: 0,
+    badgesEarned: 0,
+    trackPoints: { codeur: 0, aidant: 0, batisseur: 0, explorateur: 0 },
+    dominantTrack: track,
+    competitionOptIn: Boolean(raw.consentement?.mode_competition),
+    pseudonymized: Boolean(raw.consentement?.anonymise_classement),
+    weeklyGoalXp: 0,
+    weeklyXp: 0,
+    joinedAt: String(raw.cree_le ?? new Date().toISOString()),
+  }
+}
+
+/**
+ * Tableau de bord Laravel (`DashboardService::forUser`) vers `DashboardData`.
+ * Le backend ne renvoie pas le profil nominatif : il est fusionné depuis `/me`.
+ */
+function adaptDashboard(raw: Record<string, any> = {}, me: Record<string, any> = {}): import('@/types').DashboardData {
+  const progression = raw.progression ?? {}
+  const profile = adaptProfile(me, progression)
+  const quetes = raw.quetes ?? {}
+  const enCours: Record<string, any>[] = Array.isArray(quetes.en_cours) ? quetes.en_cours : []
+  profile.questsCompleted = Number(quetes.terminees ?? 0)
+  profile.questsInProgress = enCours.length
+  profile.badgesEarned = Number(raw.badges?.total ?? 0)
+  profile.germs = Number(raw.boutique?.germes ?? profile.germs)
+  profile.weeklyXp = Number(raw.quotidien?.xp_aujourdhui ?? 0)
+  profile.competitionOptIn = Boolean(raw.classement?.consentement ?? profile.competitionOptIn)
+
+  const level: import('@/types').LevelConfig = {
+    level: profile.level,
+    title: profile.levelTitle,
+    xpThreshold: profile.levelFloor,
+    requirements: [],
+    benefits: [],
+  }
+  const nextLevel: import('@/types').LevelConfig | null = progression.next_level_no != null
+    ? {
+        level: Number(progression.next_level_no),
+        title: String(progression.next_level_title ?? ''),
+        xpThreshold: profile.levelCeiling,
+        requirements: [],
+        benefits: [],
+      }
+    : null
+
+  const recentBadges: import('@/types').Badge[] = (Array.isArray(raw.badges?.recents) ? raw.badges.recents : []).map(
+    (b: Record<string, any>) => ({
+      code: String(b.code ?? ''), name: String(b.nom ?? b.code ?? ''), description: '',
+      track: profile.dominantTrack, rarity: (b.rarete ?? 'commun') as import('@/types').BadgeRarity,
+      icon: '🏅', xp: 0, rule: '', earned: true, earnedAt: b.obtenu_le ?? undefined, progress: 1, target: 1,
+    }),
+  )
+
+  return {
+    profile,
+    level,
+    nextLevel,
+    weeklyActivity: [],
+    recentBadges,
+    activeQuests: enCours.map((q) => adaptQuest({ ...q, enrolled: true })),
+    recommendedQuests: [],
+    leaderboardPreview: [],
+    trackSnapshot: [],
+    nextMissions: [],
+    streakDays: [],
+  }
+}
+
 function adaptQuest(raw: Record<string, any>): import('@/types').Quest {
   const steps = Array.isArray(raw.etapes) ? raw.etapes.map((s: any, idx: number) => ({
     id: Number(s.id ?? idx + 1),
@@ -307,10 +407,24 @@ function adaptSubmission(raw: Record<string, any>): import('@/types').Submission
  */
 export const api = {
   // apprenant
-  me: () => (USE_MOCK ? mockApi.getMe() : http.get<import('@/types').UserProfile>('/me')),
-  dashboard: () => (USE_MOCK ? mockApi.getDashboard() : http.get<import('@/types').DashboardData>('/dashboard')),
-  updateProfile: (patch: Parameters<typeof mockApi.updateProfile>[0]) =>
-    USE_MOCK ? mockApi.updateProfile(patch) : http.patch<import('@/types').UserProfile>('/me', patch),
+  me: async () => {
+    if (USE_MOCK) return mockApi.getMe()
+    return adaptProfile(extractData(await http.get<{ data: Record<string, any> }>('/me')))
+  },
+  dashboard: async () => {
+    if (USE_MOCK) return mockApi.getDashboard()
+    const [dashboard, me] = await Promise.all([
+      http.get<{ data: Record<string, any> }>('/dashboard'),
+      http.get<{ data: Record<string, any> }>('/me'),
+    ])
+    return adaptDashboard(extractData(dashboard), extractData(me))
+  },
+  updateProfile: async (patch: Parameters<typeof mockApi.updateProfile>[0]) => {
+    if (USE_MOCK) return mockApi.updateProfile(patch)
+    return adaptProfile(extractData(await http.patch<{ data: Record<string, any> }>('/me', patch)))
+  },
+  /** Révoque le jeton Sanctum courant côté serveur. */
+  logout: () => (USE_MOCK ? Promise.resolve(undefined) : http.post<unknown>('/auth/logout')),
 
   // quêtes
   quests: async (params?: Record<string, string | undefined>) => {
@@ -368,7 +482,10 @@ export const api = {
   },
   missions: () => (USE_MOCK ? mockApi.getMissions() : http.get<import('@/types').Mission[]>('/missions')),
   claimMission: (id: number) => (USE_MOCK ? mockApi.claimMission(id) : http.post<import('@/types').Mission>(`/missions/${id}/claim`)),
-  certifications: () => (USE_MOCK ? mockApi.getCertifications() : http.get<import('@/types').Certification[]>('/certifications')),
+  certifications: async () => {
+    if (USE_MOCK) return mockApi.getCertifications()
+    return extractData(await http.get<{ data: import('@/types').Certification[] }>('/certifications'))
+  },
 
   // compétitions
   challenges: () => (USE_MOCK ? mockApi.getChallenges() : http.get<import('@/types').Challenge[]>('/challenges')),
