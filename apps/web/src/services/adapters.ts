@@ -11,7 +11,6 @@ import type {
   BadgeRarity,
   Challenge,
   ChallengeStatus,
-  DashboardData,
   LeaderboardEntry,
   LedgerEntry,
   LevelConfig,
@@ -22,8 +21,6 @@ import type {
   RewardOrder,
   Track,
   TrackCode,
-  UserProfile,
-  UserRole,
   XpRule,
 } from '@/types'
 import { tracks as trackMetadata } from './mock/db'
@@ -59,48 +56,6 @@ export function adaptLevel(raw: Raw): LevelConfig {
     xpThreshold: num(raw.seuil_xp ?? raw.xpThreshold),
     requirements: Array.isArray(req) ? req.map(String) : [],
     benefits: Array.isArray(ben) ? ben.map(String) : [],
-  }
-}
-
-export function adaptProfile(raw: Raw, progression?: Raw): UserProfile {
-  const fullName = str(raw.nom).trim()
-  const parts = fullName.split(/\s+/).filter(Boolean)
-  const roles = (Array.isArray(raw.roles) ? raw.roles : [])
-    .map((role: Raw | string) => (typeof role === 'string' ? role : role.code))
-    .filter(Boolean) as UserRole[]
-  const xp = num(progression?.xp_total ?? raw.xp)
-  const floor = num(progression?.xp_threshold)
-  const toNext = num(progression?.xp_to_next_level)
-  return {
-    id: num(raw.id),
-    firstName: parts[0] ?? '',
-    lastName: parts.slice(1).join(' '),
-    displayName: fullName,
-    pseudonym: str(raw.pseudonyme, parts[0] ?? ''),
-    email: str(raw.email),
-    studentCode: str(raw.matricule),
-    program: str(raw.filiere),
-    cohort: str(raw.promotion),
-    roles,
-    level: num(progression?.level_no ?? raw.niveau, 1),
-    levelTitle: str(progression?.level_title),
-    xp,
-    xpToNextLevel: toNext,
-    levelFloor: floor,
-    levelCeiling: xp + toNext,
-    germs: num(raw.germes),
-    streakDays: 0,
-    bestStreak: 0,
-    questsCompleted: 0,
-    questsInProgress: 0,
-    badgesEarned: 0,
-    trackPoints: { codeur: 0, aidant: 0, batisseur: 0, explorateur: 0 },
-    dominantTrack: asTrack(raw.voie),
-    competitionOptIn: Boolean(raw.consentement?.mode_competition),
-    pseudonymized: Boolean(raw.consentement?.anonymise_classement),
-    weeklyGoalXp: 0,
-    weeklyXp: 0,
-    joinedAt: str(raw.cree_le, new Date().toISOString()),
   }
 }
 
@@ -251,47 +206,6 @@ export function adaptReward(raw: Raw): Reward {
     icon: name.charAt(0).toUpperCase() || '★',
     gradient: 'violet',
     limited: raw.stock !== null && raw.stock !== undefined,
-  }
-}
-
-/* ------------------------------------------------------------- tableau de bord */
-
-export function adaptDashboard(parts: {
-  dashboard: Raw
-  me: Raw
-  levels: LevelConfig[]
-  missions: Mission[]
-  leaderboard: LeaderboardEntry[]
-  tracks: Track[]
-}): DashboardData {
-  const { dashboard, me, levels, missions, leaderboard, tracks } = parts
-  const progression = dashboard.progression ?? {}
-  const profile = adaptProfile(me, progression)
-  profile.questsCompleted = num(dashboard.quetes?.terminees)
-  profile.questsInProgress = num(dashboard.quetes?.inscrites) - profile.questsCompleted
-  profile.badgesEarned = num(dashboard.badges?.total)
-  profile.germs = num(dashboard.boutique?.germes, profile.germs)
-  const level = levels.find((l) => l.level === profile.level) ?? {
-    level: profile.level, title: profile.levelTitle, xpThreshold: profile.levelFloor, requirements: [], benefits: [],
-  }
-  const nextLevel = levels.find((l) => l.level === profile.level + 1) ?? null
-  const recent: Raw[] = Array.isArray(dashboard.badges?.recents) ? dashboard.badges.recents : []
-  return {
-    profile,
-    level,
-    nextLevel,
-    weeklyActivity: [],
-    recentBadges: recent.map((b) => ({
-      code: str(b.code), name: str(b.nom), description: '', track: asTrack(b.voie), rarity: rarityMap[str(b.rarete)] ?? 'commun',
-      icon: str(b.nom, '★').charAt(0).toUpperCase(), xp: 0, rule: '', earned: true, earnedAt: b.obtenu_le, progress: 1, target: 1,
-    })),
-    // Les quêtes en cours sont rendues par `QuestRow` : sans le détail complet, on laisse l'état vide.
-    activeQuests: [],
-    recommendedQuests: [],
-    leaderboardPreview: leaderboard.slice(0, 5).map((e) => ({ ...e, isCurrentUser: e.userId === profile.id })),
-    trackSnapshot: tracks,
-    nextMissions: missions.filter((m) => !m.claimed),
-    streakDays: [],
   }
 }
 
