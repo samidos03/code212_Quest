@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { BadgeCheck, Lock, Trophy } from 'lucide-react'
-import { useBadges, useLevels, useTracks } from '@/hooks/use-api'
+import { useBadges, useMe, useLevels, useTracks } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -73,9 +74,14 @@ function BadgeCard({ badge }: { badge: BadgeType }) {
 }
 
 export function BadgesPage() {
-  const { data: badges, isLoading } = useBadges()
-  const { data: tracks } = useTracks()
-  const { data: levels } = useLevels()
+  const badgesQuery = useBadges()
+  const tracksQuery = useTracks()
+  const levelsQuery = useLevels()
+  const { data: badges, isLoading } = badgesQuery
+  const { data: tracks } = tracksQuery
+  const { data: levels } = levelsQuery
+  const { data: me } = useMe()
+  const myLevel = me?.level ?? 0
   const [rarity, setRarity] = useState('all')
   const [trackFilter, setTrackFilter] = useState<TrackCode | 'all'>('all')
 
@@ -138,12 +144,19 @@ export function BadgesPage() {
             ))}
           </div>
 
-          {isLoading ? (
+          {badgesQuery.isError ? (
+            <ErrorState error={badgesQuery.error} title="Impossible de charger les badges" onRetry={badgesQuery.refetch} />
+          ) : isLoading ? (
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {Array.from({ length: 10 }).map((_, i) => (
                 <Skeleton key={i} className="h-56" />
               ))}
             </div>
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              title={(badges ?? []).length === 0 ? 'Aucun badge au catalogue' : 'Aucun badge pour ces filtres'}
+              description={(badges ?? []).length === 0 ? 'Le catalogue de badges n’est pas encore configuré.' : 'Changez de rareté ou de voie pour voir d’autres badges.'}
+            />
           ) : (
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {filtered.map((badge) => (
@@ -154,6 +167,15 @@ export function BadgesPage() {
         </TabsContent>
 
         <TabsContent value="voies">
+          {tracksQuery.isError ? (
+            <ErrorState error={tracksQuery.error} title="Impossible de charger les voies" onRetry={tracksQuery.refetch} />
+          ) : tracksQuery.isLoading ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-48" />)}
+            </div>
+          ) : (tracks ?? []).length === 0 ? (
+            <EmptyState title="Aucune voie configurée" description="Les voies de progression apparaîtront ici." />
+          ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {(tracks ?? []).map((track) => {
               const next = track.nextRank
@@ -213,12 +235,20 @@ export function BadgesPage() {
               )
             })}
           </div>
+          )}
         </TabsContent>
 
         <TabsContent value="niveaux">
+          {levelsQuery.isError ? (
+            <ErrorState error={levelsQuery.error} title="Impossible de charger les niveaux" onRetry={levelsQuery.refetch} />
+          ) : levelsQuery.isLoading ? (
+            <Skeleton className="h-96" />
+          ) : (levels ?? []).length === 0 ? (
+            <EmptyState title="Aucun niveau configuré" description="La grille des niveaux globaux apparaîtra ici." />
+          ) : (
           <div className="panel overflow-hidden">
             {(levels ?? []).map((level, index) => {
-              const current = level.level === 8
+              const current = level.level === myLevel
               return (
                 <div
                   key={level.level}
@@ -231,7 +261,7 @@ export function BadgesPage() {
                     <span
                       className={cn(
                         'grid h-11 w-11 shrink-0 place-items-center rounded-xl font-display text-[17px] font-bold',
-                        current ? 'bg-brand-gradient text-white' : level.level <= 8 ? 'bg-primary-soft text-primary' : 'bg-surface-3 text-fg-subtle',
+                        current ? 'bg-brand-gradient text-white' : level.level <= myLevel ? 'bg-primary-soft text-primary' : 'bg-surface-3 text-fg-subtle',
                       )}
                     >
                       {level.level}
@@ -258,6 +288,7 @@ export function BadgesPage() {
               )
             })}
           </div>
+          )}
         </TabsContent>
       </Tabs>
     </div>

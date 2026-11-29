@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Flame, Info, Save, ShieldAlert, SlidersHorizontal, Zap } from 'lucide-react'
 import { useAdminRules, useUpdateRule } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,7 +20,7 @@ const categoryLabels: Record<string, string> = {
 }
 
 export function AdminRulesPage() {
-  const { data: rules, isLoading } = useAdminRules()
+  const { data: rules, isLoading, isError, error, refetch } = useAdminRules()
   const update = useUpdateRule()
   const { toast } = useToast()
   const [drafts, setDrafts] = useState<Record<number, string>>({})
@@ -47,12 +48,16 @@ export function AdminRulesPage() {
         </div>
       </section>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger le barème XP" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="space-y-3">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-24" />
           ))}
         </div>
+      ) : (rules ?? []).length === 0 ? (
+        <EmptyState title="Aucune règle XP configurée" description="Le barème apparaîtra ici une fois les règles créées côté API." />
       ) : (
         <div className="space-y-3">
           {(rules ?? []).map((rule) => {

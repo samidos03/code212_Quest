@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Download, Search, ShieldCheck, UserCheck, Users } from 'lucide-react'
 import { useAdminStudents } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,7 +12,7 @@ import { useToast } from '@/components/ui/toast'
 import { cn, formatNumber, initials } from '@/lib/utils'
 
 export function AdminStudentsPage() {
-  const { data: students, isLoading } = useAdminStudents()
+  const { data: students, isLoading, isError, error, refetch } = useAdminStudents()
   const { toast } = useToast()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
@@ -67,12 +68,18 @@ export function AdminStudentsPage() {
           <span className="w-24" />
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <div className="p-4">
+            <ErrorState compact error={error} title="Impossible de charger les étudiants" onRetry={refetch} />
+          </div>
+        ) : isLoading ? (
           <div className="divide-y divide-border">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-16" />
             ))}
           </div>
+        ) : list.length === 0 ? (
+          <p className="px-5 py-12 text-center text-[13px] text-fg-muted">{(students ?? []).length === 0 ? 'Aucun étudiant inscrit pour le moment.' : 'Aucun étudiant ne correspond à cette recherche.'}</p>
         ) : (
           <div className="divide-y divide-border">
             {list.map((student) => (

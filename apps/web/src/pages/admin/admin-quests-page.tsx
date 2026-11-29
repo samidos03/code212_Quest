@@ -10,9 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Progress } from '@/components/ui/progress'
 import { useToast } from '@/components/ui/toast'
 import { DIFFICULTY_LABEL, DIFFICULTY_TONE, TRACK_LABEL, cn, formatNumber } from '@/lib/utils'
+import { ErrorState } from '@/components/shared/query-states'
+import { Skeleton } from '@/components/ui/skeleton'
 
 export function AdminQuestsPage() {
-  const { data: quests } = useQuests()
+  const { data: quests, isLoading, isError, error, refetch } = useQuests()
   const { toast } = useToast()
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
@@ -52,11 +54,22 @@ export function AdminQuestsPage() {
         <div className="hidden grid-cols-[2fr_1fr_1fr_1fr_auto] gap-4 border-b border-border px-5 py-3 text-[10.5px] font-bold uppercase tracking-[0.14em] text-fg-subtle lg:grid">
           <span>Quête</span>
           <span>Voie</span>
-          <span>Diffculté</span>
+          <span>Difficulté</span>
           <span>Engagement</span>
           <span className="w-10" />
         </div>
         <div className="divide-y divide-border">
+          {isError && (
+            <div className="p-4">
+              <ErrorState compact error={error} title="Impossible de charger les quêtes" onRetry={refetch} />
+            </div>
+          )}
+          {isLoading && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="m-4 h-14" />)}
+          {!isLoading && !isError && list.length === 0 && (
+            <p className="px-5 py-12 text-center text-[13px] text-fg-muted">
+              {(quests ?? []).length === 0 ? 'Aucune quête créée pour le moment.' : 'Aucune quête ne correspond à cette recherche.'}
+            </p>
+          )}
           {list.map((quest) => (
             <div key={quest.id} className="grid grid-cols-1 gap-3 px-5 py-4 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-center lg:gap-4">
               <div className="min-w-0">

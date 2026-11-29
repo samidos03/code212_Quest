@@ -8,9 +8,11 @@ import { Label, Textarea } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useToast } from '@/components/ui/toast'
 import { cn, formatRelative } from '@/lib/utils'
+import { ErrorState } from '@/components/shared/query-states'
+import { Skeleton } from '@/components/ui/skeleton'
 
 export function AdminModerationPage() {
-  const { data } = useAdminOverview()
+  const { data, isLoading, isError, error, refetch } = useAdminOverview()
   const { toast } = useToast()
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [sanction, setSanction] = useState('avertissement')
@@ -40,7 +42,9 @@ export function AdminModerationPage() {
 
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="space-y-3 lg:col-span-8">
-          {queue.length === 0 && (
+          {isError && <ErrorState error={error} title="Impossible de charger la file de modération" onRetry={refetch} />}
+          {isLoading && [0, 1].map((i) => <Skeleton key={i} className="h-40" />)}
+          {!isLoading && !isError && queue.length === 0 && (
             <div className="panel px-6 py-14 text-center">
               <CheckCircle2 className="mx-auto h-8 w-8 text-success" />
               <p className="mt-3 font-display text-[17px] font-bold text-fg">File vide</p>

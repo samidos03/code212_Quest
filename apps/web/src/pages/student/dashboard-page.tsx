@@ -34,6 +34,7 @@ import { StatCard } from '@/components/shared/stat-card'
 import { QuestRow } from '@/components/shared/quest-card'
 import { PageHeader, SectionHeading } from '@/components/shared/page-header'
 import { cn, formatNumber } from '@/lib/utils'
+import { ErrorState } from '@/components/shared/query-states'
 
 function HeroSkeleton() {
   return (
@@ -42,7 +43,7 @@ function HeroSkeleton() {
 }
 
 export function DashboardPage() {
-  const { data, isLoading } = useDashboard()
+  const { data, isLoading, isError, error, refetch } = useDashboard()
 
   const hero = useMemo(() => {
     if (!data) return null
@@ -51,6 +52,10 @@ export function DashboardPage() {
     const progress = nextLevel ? Math.round(((profile.xp - level.xpThreshold) / span) * 100) : 100
     return { profile, level, nextLevel, progress }
   }, [data])
+
+  if (isError && !data) {
+    return <ErrorState error={error} title="Impossible de charger ton tableau de bord" onRetry={refetch} />
+  }
 
   if (isLoading || !hero) {
     return (
@@ -67,6 +72,7 @@ export function DashboardPage() {
 
   const { profile, level, nextLevel, progress } = hero
   const data2 = data!
+  const hasActivity = data2.weeklyActivity.some((d) => d.xp > 0)
 
   return (
     <div className="space-y-5">
@@ -177,14 +183,23 @@ export function DashboardPage() {
                 <p className="kicker">Ton activité</p>
                 <h3 className="mt-1 font-display text-[18px] font-bold text-fg">Une semaine productive</h3>
               </div>
-              <Badge variant="success" className="gap-1">
-                <TrendingUp className="h-3 w-3" /> +18,4 %
-              </Badge>
+              {hasActivity && (
+                <Badge variant="success" className="gap-1">
+                  <TrendingUp className="h-3 w-3" /> +18,4 %
+                </Badge>
+              )}
             </div>
             <div className="mb-3 flex items-baseline gap-2">
               <span className="font-display text-[26px] font-bold leading-none text-fg">{formatNumber(profile.weeklyXp)}</span>
               <span className="text-[12px] font-semibold uppercase tracking-wide text-fg-subtle">XP sur 7 jours</span>
             </div>
+            {!hasActivity ? (
+              <div className="grid h-[168px] place-items-center rounded-xl border border-dashed border-border text-center">
+                <p className="max-w-xs text-[12.5px] text-fg-muted">
+                  Pas encore d’activité sur les 7 derniers jours. Tes gains d’XP apparaîtront ici.
+                </p>
+              </div>
+            ) : (
             <div className="h-[168px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data2.weeklyActivity} margin={{ top: 6, right: 4, left: -26, bottom: 0 }}>
@@ -212,6 +227,7 @@ export function DashboardPage() {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
+            )}
           </section>
 
           <section>
@@ -250,6 +266,9 @@ export function DashboardPage() {
               </Link>
             </div>
             <div className="space-y-3.5">
+              {data2.nextMissions.length === 0 && (
+                <p className="py-2 text-[12.5px] text-fg-muted">Aucune mission ouverte cette semaine.</p>
+              )}
               {data2.nextMissions.slice(0, 3).map((mission) => (
                 <div key={mission.id}>
                   <div className="mb-1.5 flex items-center justify-between gap-3 text-[12.5px]">
@@ -263,7 +282,7 @@ export function DashboardPage() {
                       {mission.progress}/{mission.target}
                     </span>
                   </div>
-                  <Progress value={Math.round((mission.progress / mission.target) * 100)} className="h-1.5" tone="accent" />
+                  <Progress value={mission.target > 0 ? Math.round((mission.progress / mission.target) * 100) : 0} className="h-1.5" tone="accent" />
                 </div>
               ))}
             </div>
@@ -279,6 +298,11 @@ export function DashboardPage() {
                 Ma collection
               </Link>
             </div>
+            {data2.recentBadges.length === 0 && (
+              <p className="py-2 text-[12.5px] text-fg-muted">
+                Pas encore de badge. Valide une quête pour obtenir le premier.
+              </p>
+            )}
             <div className="grid grid-cols-4 gap-2.5">
               {data2.recentBadges.map((badge) => (
                 <div key={badge.code} className="group text-center">
@@ -311,6 +335,9 @@ export function DashboardPage() {
               </Link>
             </div>
             <div className="space-y-2">
+              {data2.leaderboardPreview.length === 0 && (
+                <p className="py-2 text-[12.5px] text-fg-muted">Le classement du mois est encore vide.</p>
+              )}
               {data2.leaderboardPreview.map((entry) => (
                 <div
                   key={entry.userId + entry.rank}
@@ -342,6 +369,9 @@ export function DashboardPage() {
             <div className="relative">
               <p className="kicker">Ta progression sur les voies</p>
               <div className="mt-3 space-y-3">
+                {data2.trackSnapshot.length === 0 && (
+                  <p className="text-[12.5px] text-fg-muted">Aucune voie à afficher pour le moment.</p>
+                )}
                 {data2.trackSnapshot.map((track) => (
                   <div key={track.code}>
                     <div className="mb-1 flex items-center justify-between text-[12px] font-semibold">

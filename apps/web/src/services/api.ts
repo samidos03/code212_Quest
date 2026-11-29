@@ -5,6 +5,7 @@
  * `services/mock/server.ts` avec la même signature de payload.
  */
 import { mockApi } from './mock/server'
+import * as A from './adapters'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '/api/v1'
 
@@ -307,8 +308,23 @@ function adaptSubmission(raw: Record<string, any>): import('@/types').Submission
  */
 export const api = {
   // apprenant
-  me: () => (USE_MOCK ? mockApi.getMe() : http.get<import('@/types').UserProfile>('/me')),
-  dashboard: () => (USE_MOCK ? mockApi.getDashboard() : http.get<import('@/types').DashboardData>('/dashboard')),
+  me: async () => {
+    if (USE_MOCK) return mockApi.getMe()
+    const [me, levels] = await Promise.all([http.get<unknown>('/me'), http.get<{ meta?: Record<string, any> }>('/levels').catch(() => null)])
+    return A.adaptProfile(A.unwrap(me), levels?.meta?.ma_progression)
+  },
+  dashboard: async () => {
+    if (USE_MOCK) return mockApi.getDashboard()
+    const [dashboard, me] = await Promise.all([http.get<unknown>('/dashboard'), http.get<unknown>('/me')])
+    // Données secondaires : une panne n'empêche pas l'affichage du tableau de bord.
+    const [levels, missions, leaderboard, tracks] = await Promise.all([
+      api.levels().catch(() => []),
+      api.missions().catch(() => []),
+      api.leaderboard('month').catch(() => []),
+      api.tracks().catch(() => []),
+    ])
+    return A.adaptDashboard({ dashboard: A.unwrap(dashboard), me: A.unwrap(me), levels, missions, leaderboard, tracks })
+  },
   updateProfile: (patch: Parameters<typeof mockApi.updateProfile>[0]) =>
     USE_MOCK ? mockApi.updateProfile(patch) : http.patch<import('@/types').UserProfile>('/me', patch),
 
@@ -333,12 +349,17 @@ export const api = {
         ),
 
   // progression
-  ledger: () => (USE_MOCK ? mockApi.getLedger() : http.get<import('@/types').LedgerEntry[]>('/ledger')),
-  leaderboard: (period: string) =>
-    USE_MOCK ? mockApi.getLeaderboard(period) : http.get<import('@/types').LeaderboardEntry[]>(`/leaderboards?period=${period}`),
-  levels: () => (USE_MOCK ? mockApi.getLevels() : http.get<import('@/types').LevelConfig[]>('/levels')),
-  tracks: () => (USE_MOCK ? mockApi.getTracks() : http.get<import('@/types').Track[]>('/tracks')),
-  badges: () => (USE_MOCK ? mockApi.getBadges() : http.get<import('@/types').Badge[]>('/badges')),
+  ledger: async () =>
+    USE_MOCK ? mockApi.getLedger() : A.unwrapList(await http.get<unknown>('/ledger'), '/ledger').map(A.adaptLedgerEntry),
+  leaderboard: async (period: string) => {
+    if (USE_MOCK) return mockApi.getLeaderboard(period)
+    const payload = await http.get<unknown>(`/leaderboards?period=${encodeURIComponent(period)}`)
+    const userId = currentUserId()
+    return A.unwrapList(payload, '/leaderboards').map((e) => A.adaptLeaderboardEntry(e, userId))
+  },
+  levels: async () => (USE_MOCK ? mockApi.getLevels() : A.unwrapList(await http.get<unknown>('/levels'), '/levels').map(A.adaptLevel)),
+  tracks: async () => (USE_MOCK ? mockApi.getTracks() : A.unwrapList(await http.get<unknown>('/tracks'), '/tracks').map(A.adaptTrack)),
+  badges: async () => (USE_MOCK ? mockApi.getBadges() : A.adaptBadges(await http.get<unknown>('/badges'))),
   paths: async () => {
     if (USE_MOCK) return mockApi.getPaths()
     const payload = await http.get<{ data: Record<string, any>[] } | Record<string, any>[]>('/paths')
@@ -366,16 +387,23 @@ export const api = {
     )
     return extractData(payload)
   },
-  missions: () => (USE_MOCK ? mockApi.getMissions() : http.get<import('@/types').Mission[]>('/missions')),
+  missions: async () =>
+    USE_MOCK ? mockApi.getMissions() : A.unwrapList(await http.get<unknown>('/missions'), '/missions').map(A.adaptMission),
   claimMission: (id: number) => (USE_MOCK ? mockApi.claimMission(id) : http.post<import('@/types').Mission>(`/missions/${id}/claim`)),
-  certifications: () => (USE_MOCK ? mockApi.getCertifications() : http.get<import('@/types').Certification[]>('/certifications')),
+  certifications: async () => {
+    if (USE_MOCK) return mockApi.getCertifications()
+    // Aucune route Laravel pour l'instant : on le dit plutôt que d'afficher une liste vide trompeuse.
+    throw new ApiError('Les certifications ne sont pas encore servies par l’API.', 501)
+  },
 
   // compétitions
-  challenges: () => (USE_MOCK ? mockApi.getChallenges() : http.get<import('@/types').Challenge[]>('/challenges')),
+  challenges: async () =>
+    USE_MOCK ? mockApi.getChallenges() : A.unwrapList(await http.get<unknown>('/challenges'), '/challenges').map(A.adaptChallenge),
   joinChallenge: (id: number) => (USE_MOCK ? mockApi.joinChallenge(id) : http.post<import('@/types').Challenge>(`/challenges/${id}/join`)),
 
   // boutique
-  rewards: () => (USE_MOCK ? mockApi.getRewards() : http.get<import('@/types').Reward[]>('/rewards')),
+  rewards: async () =>
+    USE_MOCK ? mockApi.getRewards() : A.unwrapList(await http.get<unknown>('/rewards'), '/rewards').map(A.adaptReward),
   purchaseReward: (id: number) =>
     USE_MOCK ? mockApi.purchaseReward(id) : http.post<{ order: import('@/types').RewardOrder; balance: number }>(`/rewards/${id}/purchase`),
 
@@ -423,7 +451,14 @@ export const api = {
       : http.post(`/forge/threads/${threadId}/report`, solutionId ? { raison: reason, solution_id: solutionId } : { raison: reason }),
 
   // administration
-  adminOverview: () => (USE_MOCK ? mockApi.getAdminOverview() : http.get<import('@/types').AdminOverview>('/admin/analytics')),
+  adminOverview: async () => {
+    if (USE_MOCK) return mockApi.getAdminOverview()
+    const [analytics, submissions] = await Promise.all([
+      http.get<unknown>('/admin/analytics'),
+      api.adminSubmissions().catch(() => []),
+    ])
+    return A.adaptAdminOverview(A.unwrap(analytics), submissions.filter((s) => s.status === 'en_attente'))
+  },
   adminSubmissions: async () => {
     if (USE_MOCK) return mockApi.getAdminSubmissions()
     const payload = await http.get<{ data: Record<string, any>[] } | Record<string, any>[]>('/admin/submissions?limite=100')
@@ -434,14 +469,30 @@ export const api = {
     const payload = await http.post<{ data: Record<string, any> } | Record<string, any>>(`/admin/submissions/${id}/review`, { decision, feedback })
     return adaptSubmission(extractData(payload))
   },
-  adminRules: () => (USE_MOCK ? mockApi.getAdminRules() : http.get<import('@/types').XpRule[]>('/admin/rules/xp')),
+  adminRules: async () =>
+    USE_MOCK ? mockApi.getAdminRules() : A.unwrapList(await http.get<unknown>('/admin/rules/xp'), '/admin/rules/xp').map(A.adaptXpRule),
   updateRule: (id: number, patch: Partial<import('@/types').XpRule>) =>
     USE_MOCK ? mockApi.updateRule(id, patch) : http.patch<import('@/types').XpRule>(`/admin/rules/xp/${id}`, patch),
-  adminOrders: () => (USE_MOCK ? mockApi.getAdminOrders() : http.get<import('@/types').RewardOrder[]>('/admin/orders')),
+  adminOrders: async () =>
+    USE_MOCK ? mockApi.getAdminOrders() : A.unwrapList(await http.get<unknown>('/admin/orders'), '/admin/orders').map(A.adaptOrder),
   updateOrder: (id: number, status: import('@/types').RewardOrder['status']) =>
     USE_MOCK ? mockApi.updateOrder(id, status) : http.patch<import('@/types').RewardOrder>(`/admin/orders/${id}`, { status }),
-  adminStudents: () =>
-    USE_MOCK ? mockApi.getAdminStudents() : http.get<Awaited<ReturnType<typeof mockApi.getAdminStudents>>>('/admin/students'),
+  adminStudents: async () => {
+    if (USE_MOCK) return mockApi.getAdminStudents()
+    const rows = A.unwrapList(await http.get<unknown>('/admin/students'), '/admin/students')
+    const isStudent = (r: Record<string, any>) =>
+      !Array.isArray(r.roles) || r.roles.some((role: { code?: string } | string) => (typeof role === 'string' ? role : role.code) === 'student')
+    return rows.filter(isStudent).map(A.adaptAdminStudent)
+  },
+}
+
+function currentUserId(): number | undefined {
+  try {
+    const raw = window.localStorage.getItem('code212.auth')
+    return raw ? Number(JSON.parse(raw).id) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function qs(params?: Record<string, string | undefined>) {

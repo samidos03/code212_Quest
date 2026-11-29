@@ -29,6 +29,7 @@ import { useToast } from '@/components/ui/toast'
 import { questArtGradients } from '@/components/shared/quest-card'
 import { DIFFICULTY_LABEL, TRACK_LABEL, cn, formatDuration, formatNumber } from '@/lib/utils'
 import type { QuestStep } from '@/types'
+import { ErrorState } from '@/components/shared/query-states'
 
 const stepIcon = {
   lecture: GraduationCap,
@@ -113,11 +114,26 @@ export function QuestDetailPage() {
   const questId = Number(id)
   const navigate = useNavigate()
   const { toast } = useToast()
-  const { data: quest, isLoading } = useQuest(questId)
+  const { data: quest, isLoading, isError, error, refetch } = useQuest(questId)
   const enroll = useEnrollQuest()
   const submit = useSubmitStep(questId)
   const [activeStep, setActiveStep] = useState<QuestStep | null>(null)
   const [content, setContent] = useState('')
+
+  if (isError || (!isLoading && !quest)) {
+    return (
+      <ErrorState
+        error={error}
+        title={isError ? undefined : 'Quête introuvable'}
+        onRetry={refetch}
+        action={
+          <Button variant="ghost" size="sm" onClick={() => navigate('/quests')}>
+            Retour aux quêtes
+          </Button>
+        }
+      />
+    )
+  }
 
   if (isLoading || !quest) {
     return (
@@ -221,6 +237,9 @@ export function QuestDetailPage() {
               </span>
             </div>
             <ol>
+              {quest.steps.length === 0 && (
+                <li className="py-6 text-center text-[13px] text-fg-muted">Aucune étape n’est encore définie pour cette quête.</li>
+              )}
               {quest.steps.map((step, index) => (
                 <StepRow key={step.id} step={step} index={index} onSubmit={setActiveStep} disabled={!quest.enrolled} />
               ))}

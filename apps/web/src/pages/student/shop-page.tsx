@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Coins, PackageX, ShoppingBag, Sparkles } from 'lucide-react'
 import { useMe, usePurchaseReward, useRewards } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -25,7 +26,7 @@ const categoryLabels: Record<string, string> = {
 }
 
 export function ShopPage() {
-  const { data: rewards, isLoading } = useRewards()
+  const { data: rewards, isLoading, isError, error, refetch } = useRewards()
   const { data: me } = useMe()
   const purchase = usePurchaseReward()
   const { toast } = useToast()
@@ -66,12 +67,16 @@ export function ShopPage() {
         ))}
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger la boutique" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-72" />
           ))}
         </div>
+      ) : list.length === 0 ? (
+        <EmptyState icon={ShoppingBag} title={(rewards ?? []).length === 0 ? 'La boutique est vide pour le moment' : 'Aucune récompense dans cette catégorie'} description={(rewards ?? []).length === 0 ? 'Les récompenses apparaîtront ici dès leur mise en ligne.' : 'Choisissez une autre catégorie.'} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {list.map((reward) => {

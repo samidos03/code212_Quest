@@ -8,13 +8,16 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TRACK_LABEL, cn, formatNumber } from '@/lib/utils'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
+import { Button } from '@/components/ui/button'
 
 export function QuestsPage() {
   const [track, setTrack] = useState('all')
   const [difficulty, setDifficulty] = useState('all')
   const [search, setSearch] = useState('')
 
-  const { data: quests, isLoading } = useQuests({ track, difficulty, search })
+  const { data: quests, isLoading, isError, error, refetch } = useQuests({ track, difficulty, search })
+  const hasFilters = track !== 'all' || difficulty !== 'all' || search.trim() !== ''
   const { data: tracks } = useTracks()
 
   const totalXp = useMemo(() => (quests ?? []).reduce((sum, q) => sum + q.xpReward, 0), [quests])
@@ -24,7 +27,7 @@ export function QuestsPage() {
       <PageHeader
         kicker="Catalogue pédagogique"
         title="Toutes les quêtes"
-        description="12 quêtes corrigées par les formateurs du centre, de l’introduction à la projet fil rouge. Chaque quête validée rapporte de l’XP, des points de voie et des germes."
+        description="Des quêtes corrigées par les formateurs du centre, de l’introduction au projet fil rouge. Chaque quête validée rapporte de l’XP, des points de voie et des germes."
         actions={
           <div className="hidden items-center gap-2 sm:flex">
             <Badge variant="primary">{formatNumber(quests?.length ?? 0)} quêtes</Badge>
@@ -86,7 +89,9 @@ export function QuestsPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger les quêtes" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-[330px]" />
@@ -98,16 +103,31 @@ export function QuestsPage() {
             <QuestCard key={quest.id} quest={quest} />
           ))}
         </div>
+      ) : hasFilters ? (
+        <EmptyState
+          icon={Compass}
+          title="Aucune quête ne correspond"
+          description="Ajustez vos filtres ou votre recherche pour élargir le catalogue."
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setTrack('all')
+                setDifficulty('all')
+                setSearch('')
+              }}
+            >
+              Effacer les filtres
+            </Button>
+          }
+        />
       ) : (
-        <div className="panel flex flex-col items-center gap-3 px-6 py-16 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-surface-3 text-fg-subtle">
-            <Compass className="h-6 w-6" />
-          </span>
-          <p className="font-display text-[17px] font-bold text-fg">Aucune quête ne correspond</p>
-          <p className="max-w-sm text-[13px] text-fg-muted">
-            Ajustez vos filtres ou 投稿ez une nouvelle demande au centre pour élargir le catalogue.
-          </p>
-        </div>
+        <EmptyState
+          icon={Compass}
+          title="Aucune quête publiée pour le moment"
+          description="Les formateurs n’ont pas encore publié de quête. Revenez bientôt."
+        />
       )}
     </div>
   )

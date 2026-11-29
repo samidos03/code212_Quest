@@ -6,6 +6,7 @@ import { Sidebar, SidebarContent, SidebarProfile } from './sidebar'
 import { Topbar } from './topbar'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { ScreenErrorBoundary } from '@/components/shared/query-states'
 
 const mobileTabs = [
   { label: 'Accueil', to: '/', icon: LayoutDashboard },
@@ -75,7 +76,9 @@ export function AppShell() {
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
             >
-              <Outlet />
+              <ScreenErrorBoundary resetKey={pathname}>
+                <Outlet />
+              </ScreenErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </main>

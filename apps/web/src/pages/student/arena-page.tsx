@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Clock3, Crown, Flame, Radio, Shield, Swords, Timer, Users, Zap } from 'lucide-react'
 import { useChallenges, useJoinChallenge } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -110,7 +111,7 @@ function ChallengeCard({ challenge, onJoin, joining }: { challenge: Challenge; o
 }
 
 export function ArenaPage() {
-  const { data: challenges, isLoading } = useChallenges()
+  const { data: challenges, isLoading, isError, error, refetch } = useChallenges()
   const join = useJoinChallenge()
   const { toast } = useToast()
   const [filter, setFilter] = useState<'all' | Challenge['status']>('all')
@@ -225,12 +226,16 @@ export function ArenaPage() {
         </span>
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger les défis" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-64" />
           ))}
         </div>
+      ) : list.length === 0 ? (
+        <EmptyState title={(challenges ?? []).length === 0 ? 'Aucun défi programmé' : 'Aucun défi dans ce filtre'} description={(challenges ?? []).length === 0 ? 'Les prochains défis de l’arène seront annoncés ici.' : 'Essayez un autre filtre.'} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {list.map((challenge) => (
