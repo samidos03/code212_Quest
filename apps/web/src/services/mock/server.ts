@@ -279,6 +279,7 @@ export const mockApi = {
       level,
       nextLevel: next,
       weeklyActivity,
+      weeklyTrendPercent: 18.4,
       recentBadges: seedBadges.filter((b) => b.earned).slice(0, 4),
       activeQuests: hydrated.filter((q) => state.enrolled.includes(q.id) && q.progress < 100),
       recommendedQuests: hydrated.filter((q) => !state.enrolled.includes(q.id)).slice(0, 3),

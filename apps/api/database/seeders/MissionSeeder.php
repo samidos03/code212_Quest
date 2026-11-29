@@ -21,7 +21,7 @@ class MissionSeeder extends Seeder
             ['M-VEILLE', 'Faire une veille', 'Partager une veille technologique dans la Forge.', 'hebdomadaire', 'explorateur', 50, 10, ['max_claims_per_day' => 1], 4],
             ['M-QUETE', 'Terminer une quete', 'Achever une quete pour valider un parcours.', 'unique', 'codeur', 50, 10, ['min_quests_completed' => 1], 5],
             ['M-EXPERT', 'Defi d expert', 'Achever cinq quetes de niveau expert.', 'unique', 'batisseur', 150, 40, ['min_quests_completed' => 5], 6],
-            ['M-CONTINUITE', 'Serre de 7 jours', 'Etre present 7 jours de suite.', 'unique', null, 120, 30, [], 7],
+            ['M-CONTINUITE', 'Serre de 7 jours', 'Etre present 7 jours de suite.', 'unique', null, 120, 30, ['min_streak_days' => 7], 7],
         ];
 
         foreach ($missions as [$code, $title, $description, $kind, $track, $xp, $germes, $criteria, $position]) {

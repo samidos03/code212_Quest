@@ -301,7 +301,11 @@ function adaptDashboard(raw: Record<string, any> = {}, me: Record<string, any> =
   profile.questsInProgress = enCours.length
   profile.badgesEarned = Number(raw.badges?.total ?? 0)
   profile.germs = Number(raw.boutique?.germes ?? profile.germs)
-  profile.weeklyXp = Number(raw.quotidien?.xp_aujourdhui ?? 0)
+  const semaine = raw.semaine ?? {}
+  const serie = raw.serie ?? {}
+  profile.weeklyXp = Number(semaine.xp ?? 0)
+  profile.streakDays = Number(serie.actuelle ?? 0)
+  profile.bestStreak = Number(serie.record ?? 0)
   profile.competitionOptIn = Boolean(raw.classement?.consentement ?? profile.competitionOptIn)
 
   const level: import('@/types').LevelConfig = {
@@ -329,18 +333,30 @@ function adaptDashboard(raw: Record<string, any> = {}, me: Record<string, any> =
     }),
   )
 
+  const weeklyActivity = (Array.isArray(semaine.jours) ? semaine.jours : []).map((d: Record<string, any>) => ({
+    day: String(d.jour ?? ''),
+    xp: Number(d.xp ?? 0),
+    label: String(d.date ?? ''),
+  }))
+  const previousXp = Number(semaine.xp_precedent ?? 0)
+  const weeklyTrendPercent = previousXp > 0 ? Math.round(((profile.weeklyXp - previousXp) / previousXp) * 1000) / 10 : null
+
+  const top: Record<string, any>[] = Array.isArray(raw.classement?.top_mois) ? raw.classement.top_mois : []
+  const missions: Record<string, any>[] = Array.isArray(raw.missions) ? raw.missions : []
+
   return {
     profile,
     level,
     nextLevel,
-    weeklyActivity: [],
+    weeklyActivity,
+    weeklyTrendPercent,
     recentBadges,
     activeQuests: enCours.map((q) => adaptQuest({ ...q, enrolled: true })),
     recommendedQuests: [],
-    leaderboardPreview: [],
+    leaderboardPreview: top.map((e) => A.adaptLeaderboardEntry(e, profile.id)),
     trackSnapshot: [],
-    nextMissions: [],
-    streakDays: [],
+    nextMissions: missions.map(A.adaptMission),
+    streakDays: Array.isArray(serie.jours) ? serie.jours.map(String) : [],
   }
 }
 
@@ -435,20 +451,17 @@ export const api = {
       http.get<{ data: Record<string, any> }>('/me'),
     ])
     const base = adaptDashboard(extractData(dashboard), extractData(me))
+    // Série, XP de la semaine, missions et top du mois viennent de /dashboard.
     // Données secondaires : une panne n'empêche pas l'affichage du tableau de bord.
-    const [levels, missions, leaderboard, tracks] = await Promise.all([
+    const [levels, tracks] = await Promise.all([
       api.levels().catch(() => []),
-      api.missions().catch(() => []),
-      api.leaderboard('month').catch(() => []),
       api.tracks().catch(() => []),
     ])
     return {
       ...base,
       level: levels.find((l) => l.level === base.level.level) ?? base.level,
       nextLevel: base.nextLevel ? levels.find((l) => l.level === base.nextLevel!.level) ?? base.nextLevel : null,
-      leaderboardPreview: leaderboard.slice(0, 5).map((e) => ({ ...e, isCurrentUser: e.userId === base.profile.id })),
       trackSnapshot: tracks,
-      nextMissions: missions.filter((m) => !m.claimed),
     }
   },
   updateProfile: async (patch: Parameters<typeof mockApi.updateProfile>[0]) => {

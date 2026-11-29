@@ -24,7 +24,54 @@ final class MissionService
         private readonly XpLedgerService $ledger,
         private readonly BadgeService $badges,
         private readonly AuditLogger $audit,
+        private readonly ActivityService $activity,
     ) {
+    }
+
+    /**
+     * Avancement de l'utilisateur sur chaque mission : progression, cible et
+     * revendication. La cible suit les criteres de la mission ; une mission
+     * sans critere chiffre est declarative (cible 1, deja atteinte).
+     *
+     * @param  iterable<Mission>  $missions
+     * @return array<int, array{progression: int, cible: int, revendiquee: bool}>
+     */
+    public function progressFor(User $user, iterable $missions): array
+    {
+        $claimed = array_flip(
+            MissionClaim::query()->where('user_id', $user->getKey())->pluck('mission_id')->map(static fn ($id): int => (int) $id)->all()
+        );
+
+        $completed = null;
+        $streak = null;
+        $result = [];
+
+        foreach ($missions as $mission) {
+            /** @var array<string, mixed> $criteria */
+            $criteria = $mission->criteria ?? [];
+            $isClaimed = isset($claimed[(int) $mission->getKey()]);
+
+            [$progress, $target] = match (true) {
+                (int) ($criteria['min_quests_completed'] ?? 0) > 0 => [
+                    $completed ??= (int) $user->questEnrollments()->where('status', 'terminee')->count(),
+                    (int) $criteria['min_quests_completed'],
+                ],
+                (int) ($criteria['min_streak_days'] ?? 0) > 0 => [
+                    $streak ??= $this->activity->streak($user)['actuelle'],
+                    (int) $criteria['min_streak_days'],
+                ],
+                (int) ($criteria['min_xp'] ?? 0) > 0 => [(int) $user->xp_total, (int) $criteria['min_xp']],
+                default => [1, 1],
+            };
+
+            $result[(int) $mission->getKey()] = [
+                'progression' => $isClaimed ? $target : min($progress, $target),
+                'cible' => $target,
+                'revendiquee' => $isClaimed,
+            ];
+        }
+
+        return $result;
     }
 
     /**
@@ -125,6 +172,20 @@ final class MissionService
                 ['criteria' => [sprintf('XP : %d/%d.', (int) $user->xp_total, $minXp)]],
                 422
             );
+        }
+
+        $minStreak = (int) ($criteria['min_streak_days'] ?? 0);
+
+        if ($minStreak > 0) {
+            $streak = $this->activity->streak($user)['actuelle'];
+
+            if ($streak < $minStreak) {
+                throw new BusinessRuleException(
+                    sprintf('Cette mission requiert une serie de %d jours.', $minStreak),
+                    ['criteria' => [sprintf('Serie : %d/%d jours.', $streak, $minStreak)]],
+                    422
+                );
+            }
         }
 
         $maxPerDay = (int) ($criteria['max_claims_per_day'] ?? 0);
