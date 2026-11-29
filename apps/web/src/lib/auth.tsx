@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { ReactNode } from 'react'
 import type { UserRole } from '@/types'
+import { api } from '@/services/api'
 
 /* ------------------------------------------------------------------ types */
 
@@ -199,6 +200,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    // Révocation côté serveur (Sanctum). Le jeton est lu avant d'être effacé
+    // ci-dessous ; un échec réseau ne doit pas bloquer la déconnexion locale.
+    if (!USE_MOCK && window.sessionStorage.getItem(TOKEN_KEY)) {
+      api.logout().catch(() => undefined)
+    }
     setUser(null)
     setStatus('unauthenticated')
     window.localStorage.removeItem(STORAGE_KEY)

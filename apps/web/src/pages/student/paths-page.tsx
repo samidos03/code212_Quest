@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { useEnrollPath, useModuleDetail, usePath, usePaths, useSubmitExercise, useSubmitStep } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label, Textarea } from '@/components/ui/input'
@@ -49,7 +50,7 @@ const statusBadgeConfig: Record<ModuleStatus, { label: string; variant: 'outline
 }
 
 export function PathsPage() {
-  const { data: paths, isLoading } = usePaths()
+  const { data: paths, isLoading, isError, error, refetch } = usePaths()
   const [selectedPathId, setSelectedPathId] = useState<number | null>(null)
   const [selectedModuleId, setSelectedModuleId] = useState<number | null>(null)
 
@@ -84,12 +85,20 @@ export function PathsPage() {
         actions={<Badge variant="primary">{paths?.length ?? 0} parcours</Badge>}
       />
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger les parcours" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="grid gap-4 lg:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-56" />
           ))}
         </div>
+      ) : !paths || paths.length === 0 ? (
+        <EmptyState
+          icon={BookOpenCheck}
+          title="Aucun parcours disponible"
+          description="Aucun parcours n’est encore publié. Les formateurs les ajouteront ici."
+        />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {(paths ?? []).map((path) => (
@@ -177,7 +186,7 @@ function PathDetailView({
   onSelectModule: (moduleId: number) => void
   onBack: () => void
 }) {
-  const { data: detailedPath, isLoading, isError, refetch } = usePath(path.id)
+  const { data: detailedPath, isLoading, isError, error, refetch } = usePath(path.id)
   const enroll = useEnrollPath()
   const { toast } = useToast()
 
@@ -193,17 +202,16 @@ function PathDetailView({
 
   if (isError || !detailedPath) {
     return (
-      <div className="panel p-8 text-center">
-        <p className="text-danger">Impossible de charger les modules de ce parcours.</p>
-        <div className="mt-4 flex justify-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            Réessayer
-          </Button>
+      <ErrorState
+        error={error}
+        title="Impossible de charger les modules de ce parcours"
+        onRetry={refetch}
+        action={
           <Button variant="ghost" size="sm" onClick={onBack}>
             Retour aux parcours
           </Button>
-        </div>
-      </div>
+        }
+      />
     )
   }
 
@@ -353,7 +361,7 @@ function ModuleViewer({
   moduleId: number
   onBack: () => void
 }) {
-  const { data: moduleDetail, isLoading, error } = useModuleDetail(path.id, moduleId)
+  const { data: moduleDetail, isLoading, error, refetch } = useModuleDetail(path.id, moduleId)
   const [selectedView, setSelectedView] = useState<'chapter' | 'quest'>('chapter')
   const [activeLessonIndex, setActiveLessonIndex] = useState(0)
 
@@ -368,12 +376,16 @@ function ModuleViewer({
 
   if (error || !moduleDetail) {
     return (
-      <div className="panel p-8 text-center text-danger">
-        Impossible de charger le contenu de ce module.
-        <Button variant="outline" size="sm" onClick={onBack} className="mt-4">
-          Retour au parcours
-        </Button>
-      </div>
+      <ErrorState
+        error={error}
+        title="Impossible de charger le contenu de ce module"
+        onRetry={refetch}
+        action={
+          <Button variant="ghost" size="sm" onClick={onBack}>
+            Retour au parcours
+          </Button>
+        }
+      />
     )
   }
 
@@ -515,6 +527,13 @@ function ModuleViewer({
 
         {/* Contenu principal : Chapitre ou Quête finale */}
         <main className="lg:col-span-3 space-y-6">
+          {selectedView === 'chapter' && !currentLesson && (
+            <EmptyState
+              icon={BookOpenCheck}
+              title="Aucun chapitre dans ce module"
+              description="Le contenu de ce module n’a pas encore été publié par les formateurs."
+            />
+          )}
           {selectedView === 'chapter' && currentLesson && (
             <div className="space-y-6">
               {/* Carte principale de cours */}

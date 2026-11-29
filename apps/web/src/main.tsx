@@ -14,7 +14,12 @@ import './index.css'
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
+      // Une erreur 4xx (droits, ressource absente, contrat) ne se corrige pas en réessayant.
+      retry: (failureCount, error) => {
+        const status = (error as { status?: number } | null)?.status
+        if (typeof status === 'number' && status >= 400 && status < 500) return false
+        return failureCount < 1
+      },
       refetchOnWindowFocus: false,
       staleTime: 30_000,
     },

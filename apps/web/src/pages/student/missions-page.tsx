@@ -1,6 +1,7 @@
 import { CheckCircle2, Coins, Gift, Target, Zap } from 'lucide-react'
 import { useClaimMission, useMissions } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -10,7 +11,7 @@ import { cn, formatDate, formatNumber } from '@/lib/utils'
 import type { Mission } from '@/types'
 
 export function MissionsPage() {
-  const { data: missions, isLoading } = useMissions()
+  const { data: missions, isLoading, isError, error, refetch } = useMissions()
   const claim = useClaimMission()
   const { toast } = useToast()
 
@@ -87,21 +88,29 @@ export function MissionsPage() {
         actions={<Badge variant="primary">{(missions ?? []).filter((m) => !m.claimed).length} à réclamer</Badge>}
       />
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger les missions" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="space-y-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-32" />
           ))}
         </div>
+      ) : !missions || missions.length === 0 ? (
+        <EmptyState icon={Target} title="Aucune mission en cours" description="Les prochaines missions apparaîtront ici dès leur ouverture." />
       ) : (
         <div className="space-y-6">
           <section>
             <div className="mb-3 flex items-center gap-2">
               <Target className="h-4 w-4 text-primary" />
               <h2 className="font-display text-[17px] font-bold text-fg">Hebdomadaires</h2>
-              <span className="text-[12px] text-fg-subtle">renewées chaque lundi</span>
+              <span className="text-[12px] text-fg-subtle">renouvelées chaque lundi</span>
             </div>
-            <ul className="space-y-3">{weekly.map(renderMission)}</ul>
+            {weekly.length === 0 ? (
+              <p className="panel px-4 py-6 text-center text-[13px] text-fg-muted">Aucune mission hebdomadaire en ce moment.</p>
+            ) : (
+              <ul className="space-y-3">{weekly.map(renderMission)}</ul>
+            )}
           </section>
 
           <section>
@@ -110,7 +119,11 @@ export function MissionsPage() {
               <h2 className="font-display text-[17px] font-bold text-fg">Mensuelles</h2>
               <span className="text-[12px] text-fg-subtle">objectifs de durée</span>
             </div>
-            <ul className="space-y-3">{monthly.map(renderMission)}</ul>
+            {monthly.length === 0 ? (
+              <p className="panel px-4 py-6 text-center text-[13px] text-fg-muted">Aucune mission mensuelle en ce moment.</p>
+            ) : (
+              <ul className="space-y-3">{monthly.map(renderMission)}</ul>
+            )}
           </section>
         </div>
       )}

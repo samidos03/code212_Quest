@@ -1,6 +1,7 @@
 import { Award, Download, FileCheck2, ShieldAlert } from 'lucide-react'
 import { useCertifications } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -9,7 +10,7 @@ import { useToast } from '@/components/ui/toast'
 import { TRACK_LABEL, cn, formatDate } from '@/lib/utils'
 
 export function CertificationsPage() {
-  const { data: certifications, isLoading } = useCertifications()
+  const { data: certifications, isLoading, isError, error, refetch } = useCertifications()
   const { toast } = useToast()
 
   const obtained = (certifications ?? []).filter((c) => c.status === 'obtenue')
@@ -48,12 +49,16 @@ export function CertificationsPage() {
         </div>
       </section>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger les certifications" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="grid gap-4 lg:grid-cols-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-56" />
           ))}
         </div>
+      ) : (certifications ?? []).length === 0 ? (
+        <EmptyState icon={Award} title="Aucune certification pour l’instant" description="Terminez un parcours validé par un formateur pour obtenir votre première certification." />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {(certifications ?? []).map((cert) => (

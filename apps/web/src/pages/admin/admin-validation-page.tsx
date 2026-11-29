@@ -9,10 +9,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import { cn, formatDateTime, formatNumber, formatRelative } from '@/lib/utils'
 import type { ReviewDecision, Submission } from '@/types'
+import { ErrorState } from '@/components/shared/query-states'
+import { Skeleton } from '@/components/ui/skeleton'
 
 export function AdminValidationPage() {
-  const { data: submissions } = useAdminSubmissions()
-  const { data: orders } = useAdminOrders()
+  const submissionsQuery = useAdminSubmissions()
+  const ordersQuery = useAdminOrders()
+  const submissions = submissionsQuery.data
+  const orders = ordersQuery.data
+  const submissionsReady = !submissionsQuery.isLoading && !submissionsQuery.isError
+  const submissionsStatus = submissionsQuery.isError ? (
+    <ErrorState error={submissionsQuery.error} title="Impossible de charger les livrables" onRetry={submissionsQuery.refetch} />
+  ) : submissionsQuery.isLoading ? (
+    <div className="space-y-3">
+      {[0, 1, 2].map((i) => <Skeleton key={i} className="h-36" />)}
+    </div>
+  ) : null
   const review = useReviewSubmission()
   const updateOrder = useUpdateOrder()
   const { toast } = useToast()
@@ -77,7 +89,8 @@ export function AdminValidationPage() {
 
         <TabsContent value="livrables">
           <div className="space-y-3">
-            {pending.length === 0 && (
+            {submissionsStatus}
+            {submissionsReady && pending.length === 0 && (
               <div className="panel px-6 py-14 text-center">
                 <CheckCircle2 className="mx-auto h-8 w-8 text-success" />
                 <p className="mt-3 font-display text-[17px] font-bold text-fg">Tout est traité</p>
@@ -153,8 +166,16 @@ export function AdminValidationPage() {
         </TabsContent>
 
         <TabsContent value="commandes">
+          {ordersQuery.isError ? (
+            <ErrorState error={ordersQuery.error} title="Impossible de charger les commandes" onRetry={ordersQuery.refetch} />
+          ) : ordersQuery.isLoading ? (
+            <Skeleton className="h-48" />
+          ) : (
           <div className="panel overflow-hidden">
             <div className="divide-y divide-border">
+              {(orders ?? []).length === 0 && (
+                <p className="px-5 py-12 text-center text-[13px] text-fg-muted">Aucune commande de la boutique à traiter.</p>
+              )}
               {(orders ?? []).map((order) => (
                 <div key={order.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-cyan-soft text-cyan-fg">
@@ -201,11 +222,16 @@ export function AdminValidationPage() {
               ))}
             </div>
           </div>
+          )}
         </TabsContent>
 
         <TabsContent value="traitees">
+          {submissionsStatus ?? (
           <div className="panel overflow-hidden">
             <div className="divide-y divide-border">
+              {done.length === 0 && (
+                <p className="px-5 py-12 text-center text-[13px] text-fg-muted">Aucun livrable traité pour l’instant.</p>
+              )}
               {done.map((submission) => (
                 <div key={submission.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
                   <span
@@ -238,6 +264,7 @@ export function AdminValidationPage() {
               ))}
             </div>
           </div>
+          )}
         </TabsContent>
       </Tabs>
 

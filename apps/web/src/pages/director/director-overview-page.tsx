@@ -23,10 +23,15 @@ import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PageHeader } from '@/components/shared/page-header'
 import { formatCompact, formatNumber, formatRelative } from '@/lib/utils'
+import { ErrorState } from '@/components/shared/query-states'
 
 export function DirectorOverviewPage() {
   const { user } = useAuth()
-  const { data, isLoading } = useAdminOverview()
+  const { data, isLoading, isError, error, refetch } = useAdminOverview()
+
+  if (isError && !data) {
+    return <ErrorState error={error} title="Impossible de charger la vue direction" onRetry={refetch} />
+  }
 
   if (isLoading || !data) {
     return (
@@ -209,6 +214,9 @@ export function DirectorOverviewPage() {
             </Link>
           </div>
           <div className="space-y-3">
+            {data.topQuests.length === 0 && (
+              <p className="py-6 text-center text-[13px] text-fg-muted">Aucune quête suivie pour le moment.</p>
+            )}
             {data.topQuests.slice(0, 4).map((quest, index) => (
               <div key={quest.id} className="flex items-center gap-3">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-surface-3 font-display text-[12px] font-bold text-fg-subtle">
@@ -242,6 +250,9 @@ export function DirectorOverviewPage() {
             <Badge variant="warning">{kpis.pendingSubmissions}</Badge>
           </div>
           <div className="space-y-2.5">
+            {data.pendingSubmissions.length === 0 && (
+              <p className="py-6 text-center text-[13px] text-fg-muted">Aucune validation en attente.</p>
+            )}
             {data.pendingSubmissions.slice(0, 3).map((sub) => (
               <div key={sub.id} className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-warning-soft text-warning">
@@ -273,6 +284,9 @@ export function DirectorOverviewPage() {
             <Badge variant="danger">{kpis.moderationQueue}</Badge>
           </div>
           <div className="space-y-2.5">
+            {data.moderationQueue.length === 0 && (
+              <p className="py-6 text-center text-[13px] text-fg-muted">Aucun signalement en attente.</p>
+            )}
             {data.moderationQueue.slice(0, 3).map((report) => (
               <div key={report.id} className="flex items-center gap-3 rounded-xl border border-border bg-surface-2 p-3">
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-danger-soft text-danger">

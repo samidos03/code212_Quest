@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useLedger, useMe, useUpdateProfile } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Textarea } from '@/components/ui/input'
@@ -46,8 +47,9 @@ const PROFILE_AVATARS = [
 ].map(([file, label]) => ({ src: `/avatars/launch/${file}`, label }))
 
 export function ProfilePage() {
-  const { data: me, isLoading } = useMe()
-  const { data: ledger } = useLedger()
+  const { data: me, isLoading, isError, error, refetch } = useMe()
+  const ledgerQuery = useLedger()
+  const ledger = ledgerQuery.data
   const update = useUpdateProfile()
   const { theme, setPreference } = useTheme()
   const { toast } = useToast()
@@ -56,6 +58,10 @@ export function ProfilePage() {
   const [pseudonym, setPseudonym] = useState('')
   const [goal, setGoal] = useState('')
   const [identityForm, setIdentityForm] = useState(identity)
+
+  if (isError && !me) {
+    return <ErrorState error={error} title="Impossible de charger votre profil" onRetry={refetch} />
+  }
 
   if (isLoading || !me) {
     return (
@@ -327,6 +333,21 @@ export function ProfilePage() {
               </p>
             </div>
             <div className="divide-y divide-border">
+              {ledgerQuery.isError && (
+                <div className="p-4">
+                  <ErrorState compact error={ledgerQuery.error} title="Impossible de charger l’historique" onRetry={ledgerQuery.refetch} />
+                </div>
+              )}
+              {ledgerQuery.isLoading && (
+                <div className="space-y-2 p-4">
+                  {[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}
+                </div>
+              )}
+              {!ledgerQuery.isLoading && !ledgerQuery.isError && (ledger ?? []).length === 0 && (
+                <p className="px-5 py-10 text-center text-[13px] text-fg-muted">
+                  Aucun gain d’XP pour l’instant. Chaque quête validée s’inscrira ici.
+                </p>
+              )}
               {(ledger ?? []).map((entry) => (
                 <div key={entry.id} className="flex items-center gap-3 px-5 py-3.5">
                   <span

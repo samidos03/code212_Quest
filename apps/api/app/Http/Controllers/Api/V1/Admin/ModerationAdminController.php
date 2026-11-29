@@ -15,6 +15,7 @@ use App\Services\AuditLogger;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * Moderation : signalements de la Forge et journal d'audit.
@@ -30,15 +31,19 @@ class ModerationAdminController extends Controller
         $this->authorize('viewModeration', $request->user());
 
         $reports = ForgeReport::query()
-            ->with(['reporter', 'thread', 'solution'])
+            ->with(['reporter', 'thread', 'solution.thread'])
             ->when($request->filled('statut'), static fn ($q) => $q->where('status', $request->string('statut')))
             ->latest('created_at')
             ->paginate((int) $request->integer('limite', 25));
 
         $items = $reports->getCollection()->map(static fn (ForgeReport $report): array => [
             'id' => $report->id,
-            'fil_id' => $report->thread_id,
+            'type' => $report->solution_id !== null ? 'reponse' : 'discussion',
+            'fil_id' => $report->thread_id ?? $report->solution?->thread_id,
+            'fil_titre' => self::targetThread($report)?->title,
+            'fil_statut' => self::targetThread($report)?->status?->value,
             'solution_id' => $report->solution_id,
+            'extrait' => Str::limit((string) ($report->solution?->body ?? $report->thread?->body ?? ''), 280),
             'raison' => $report->reason,
             'statut' => $report->status->value,
             'statut_libelle' => $report->status->label(),
@@ -63,8 +68,15 @@ class ModerationAdminController extends Controller
     {
         $this->authorize('resolveReports', $request->user());
 
+        if ($report->status !== ForgeReportStatus::Open) {
+            return ApiResponse::error('Ce signalement a déjà été traité.', 409);
+        }
+
         $decision = ForgeReportStatus::from((string) $formRequest->validated()['decision']);
-        $action = (string) ($formRequest->validated()['action'] ?? 'aucune');
+        // Un signalement rejeté ne déclenche aucune action sur le contenu.
+        $action = $decision === ForgeReportStatus::Dismissed
+            ? 'aucune'
+            : (string) ($formRequest->validated()['action'] ?? 'aucune');
         $note = $formRequest->validated()['note'] ?? null;
 
         $report->forceFill([
@@ -74,12 +86,14 @@ class ModerationAdminController extends Controller
             'resolved_at' => now(),
         ])->save();
 
-        if ($action === 'masquer' && $report->thread !== null) {
-            $report->thread->forceFill(['status' => ForgeThreadStatus::Hidden->value])->save();
+        $thread = self::targetThread($report);
+
+        if ($action === 'masquer' && $thread !== null) {
+            $thread->forceFill(['status' => ForgeThreadStatus::Hidden->value])->save();
         }
 
-        if ($action === 'verrouiller' && $report->thread !== null) {
-            $report->thread->forceFill(['status' => ForgeThreadStatus::Locked->value])->save();
+        if ($action === 'verrouiller' && $thread !== null) {
+            $thread->forceFill(['status' => ForgeThreadStatus::Locked->value])->save();
         }
 
         $this->audit->log(
@@ -96,6 +110,15 @@ class ModerationAdminController extends Controller
             'statut' => $report->status->value,
             'action' => $action,
         ]);
+    }
+
+    /**
+     * Fil visé par un signalement. Les anciens signalements de réponse
+     * n'avaient pas de thread_id : on remonte alors par la réponse.
+     */
+    private static function targetThread(ForgeReport $report): ?ForgeThread
+    {
+        return $report->thread ?? $report->solution?->thread;
     }
 
     /**

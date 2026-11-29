@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { Crown, Medal, ShieldCheck, TrendingDown, TrendingUp, Trophy, Zap } from 'lucide-react'
 import { useLeaderboard } from '@/hooks/use-api'
 import { PageHeader } from '@/components/shared/page-header'
+import { EmptyState, ErrorState } from '@/components/shared/query-states'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -92,7 +93,7 @@ function Podium({ entries }: { entries: LeaderboardEntry[] }) {
 
 export function LeaderboardPage() {
   const [period, setPeriod] = useState<(typeof periods)[number]['key']>('mois')
-  const { data: entries, isLoading } = useLeaderboard(period)
+  const { data: entries, isLoading, isError, error, refetch } = useLeaderboard(period)
 
   return (
     <div className="space-y-5">
@@ -124,11 +125,15 @@ export function LeaderboardPage() {
         ))}
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <ErrorState error={error} title="Impossible de charger le classement" onRetry={refetch} />
+      ) : isLoading ? (
         <div className="space-y-4">
           <Skeleton className="h-80" />
           <Skeleton className="h-96" />
         </div>
+      ) : (entries ?? []).length === 0 ? (
+        <EmptyState icon={Trophy} title="Classement encore vide" description="Aucun participant n’a gagné d’XP sur cette période. Seules les personnes ayant activé le mode compétition apparaissent ici." />
       ) : (
         <>
           <Podium entries={entries ?? []} />

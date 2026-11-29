@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TRACK_LABEL, cn, formatCompact, formatNumber } from '@/lib/utils'
+import { ErrorState } from '@/components/shared/query-states'
 
 const tooltipStyle = {
   border: '1px solid hsl(var(--border))',
@@ -29,9 +30,13 @@ const tooltipStyle = {
 }
 
 export function AdminAnalyticsPage() {
-  const { data, isLoading } = useAdminOverview()
+  const { data, isLoading, isError, error, refetch } = useAdminOverview()
   const { data: badges } = useBadges()
   const { data: levels } = useLevels()
+
+  if (isError && !data) {
+    return <ErrorState error={error} title="Impossible de charger les statistiques" onRetry={refetch} />
+  }
 
   if (isLoading || !data) {
     return (
@@ -128,6 +133,9 @@ export function AdminAnalyticsPage() {
             </ResponsiveContainer>
           </div>
           <div className="mt-2 space-y-2">
+            {data.trackDistribution.length === 0 && (
+              <p className="py-6 text-center text-[13px] text-fg-muted">Pas encore de points répartis sur les voies.</p>
+            )}
             {data.trackDistribution.map((track) => (
               <div key={track.track} className="flex items-center justify-between text-[12.5px]">
                 <span className="flex items-center gap-2 font-semibold text-fg">
@@ -177,6 +185,9 @@ export function AdminAnalyticsPage() {
           <h3 className="mt-1 font-display text-[17px] font-bold text-fg">Distribution des apprenants par niveau</h3>
         </div>
         <div className="divide-y divide-border">
+          {(levels ?? []).length === 0 && (
+            <p className="py-6 text-center text-[13px] text-fg-muted">Aucun niveau configuré.</p>
+          )}
           {(levels ?? []).map((level, index) => {
             const share = [4, 9, 14, 18, 16, 13, 10, 7, 5, 4][index] ?? 3
             return (

@@ -5,6 +5,7 @@
  * `services/mock/server.ts` avec la même signature de payload.
  */
 import { mockApi } from './mock/server'
+import * as A from './adapters'
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '/api/v1'
 
@@ -103,6 +104,22 @@ async function forgeRawCategories(): Promise<ForgeRaw[]> {
 }
 
 /* ------------------------------------------- adaptateurs domaine (Laravel -> Web) */
+
+function adaptModerationReport(raw: Record<string, any>): import('@/types').ModerationReport {
+  return {
+    id: Number(raw.id),
+    type: raw.type === 'reponse' || raw.solution_id ? 'reponse' : 'discussion',
+    threadId: Number(raw.fil_id),
+    threadTitle: raw.fil_titre ?? `Fil #${raw.fil_id}`,
+    threadStatus: raw.fil_statut ?? undefined,
+    solutionId: raw.solution_id ?? null,
+    excerpt: raw.extrait ?? '',
+    reason: raw.raison ?? '',
+    status: raw.statut,
+    reporter: raw.signale_par ?? 'Membre',
+    createdAt: raw.cree_le,
+  }
+}
 
 function extractData<T>(payload: { data: T } | T): T {
   return payload && typeof payload === 'object' && 'data' in payload ? (payload as { data: T }).data : (payload as T)
@@ -227,6 +244,106 @@ function adaptModuleDetail(raw: Record<string, any>): import('@/types').ModuleDe
   }
 }
 
+/** Profil Laravel (`UserProfileResource`) vers `UserProfile`. Tolère un payload partiel. */
+function adaptProfile(raw: Record<string, any> = {}, progression: Record<string, any> = {}): import('@/types').UserProfile {
+  const fullName = String(raw.nom ?? raw.name ?? '').trim()
+  const parts = fullName ? fullName.split(/\s+/) : []
+  const roles = Array.isArray(raw.roles)
+    ? (raw.roles.map((r: { code?: string } | string) => (typeof r === 'string' ? r : r?.code)).filter(Boolean) as import('@/types').UserRole[])
+    : []
+  const track = (raw.voie ?? 'codeur') as import('@/types').TrackCode
+  const xp = Number(progression.xp_total ?? raw.xp ?? 0)
+  const floor = Number(progression.xp_threshold ?? 0)
+  const toNext = Number(progression.xp_to_next_level ?? 0)
+  return {
+    id: Number(raw.id ?? 0),
+    firstName: parts[0] ?? String(raw.pseudonyme ?? ''),
+    lastName: parts.slice(1).join(' '),
+    displayName: fullName || String(raw.pseudonyme ?? ''),
+    pseudonym: String(raw.pseudonyme ?? fullName),
+    email: String(raw.email ?? ''),
+    studentCode: String(raw.matricule ?? ''),
+    program: String(raw.filiere ?? ''),
+    cohort: String(raw.promotion ?? ''),
+    roles,
+    level: Number(progression.level_no ?? raw.niveau ?? 1),
+    levelTitle: String(progression.level_title ?? ''),
+    xp,
+    xpToNextLevel: toNext,
+    levelFloor: floor,
+    levelCeiling: xp + toNext,
+    germs: Number(raw.germes ?? 0),
+    streakDays: 0,
+    bestStreak: 0,
+    questsCompleted: 0,
+    questsInProgress: 0,
+    badgesEarned: 0,
+    trackPoints: { codeur: 0, aidant: 0, batisseur: 0, explorateur: 0 },
+    dominantTrack: track,
+    competitionOptIn: Boolean(raw.consentement?.mode_competition),
+    pseudonymized: Boolean(raw.consentement?.anonymise_classement),
+    weeklyGoalXp: 0,
+    weeklyXp: 0,
+    joinedAt: String(raw.cree_le ?? new Date().toISOString()),
+  }
+}
+
+/**
+ * Tableau de bord Laravel (`DashboardService::forUser`) vers `DashboardData`.
+ * Le backend ne renvoie pas le profil nominatif : il est fusionné depuis `/me`.
+ */
+function adaptDashboard(raw: Record<string, any> = {}, me: Record<string, any> = {}): import('@/types').DashboardData {
+  const progression = raw.progression ?? {}
+  const profile = adaptProfile(me, progression)
+  const quetes = raw.quetes ?? {}
+  const enCours: Record<string, any>[] = Array.isArray(quetes.en_cours) ? quetes.en_cours : []
+  profile.questsCompleted = Number(quetes.terminees ?? 0)
+  profile.questsInProgress = enCours.length
+  profile.badgesEarned = Number(raw.badges?.total ?? 0)
+  profile.germs = Number(raw.boutique?.germes ?? profile.germs)
+  profile.weeklyXp = Number(raw.quotidien?.xp_aujourdhui ?? 0)
+  profile.competitionOptIn = Boolean(raw.classement?.consentement ?? profile.competitionOptIn)
+
+  const level: import('@/types').LevelConfig = {
+    level: profile.level,
+    title: profile.levelTitle,
+    xpThreshold: profile.levelFloor,
+    requirements: [],
+    benefits: [],
+  }
+  const nextLevel: import('@/types').LevelConfig | null = progression.next_level_no != null
+    ? {
+        level: Number(progression.next_level_no),
+        title: String(progression.next_level_title ?? ''),
+        xpThreshold: profile.levelCeiling,
+        requirements: [],
+        benefits: [],
+      }
+    : null
+
+  const recentBadges: import('@/types').Badge[] = (Array.isArray(raw.badges?.recents) ? raw.badges.recents : []).map(
+    (b: Record<string, any>) => ({
+      code: String(b.code ?? ''), name: String(b.nom ?? b.code ?? ''), description: '',
+      track: profile.dominantTrack, rarity: (b.rarete ?? 'commun') as import('@/types').BadgeRarity,
+      icon: '🏅', xp: 0, rule: '', earned: true, earnedAt: b.obtenu_le ?? undefined, progress: 1, target: 1,
+    }),
+  )
+
+  return {
+    profile,
+    level,
+    nextLevel,
+    weeklyActivity: [],
+    recentBadges,
+    activeQuests: enCours.map((q) => adaptQuest({ ...q, enrolled: true })),
+    recommendedQuests: [],
+    leaderboardPreview: [],
+    trackSnapshot: [],
+    nextMissions: [],
+    streakDays: [],
+  }
+}
+
 function adaptQuest(raw: Record<string, any>): import('@/types').Quest {
   const steps = Array.isArray(raw.etapes) ? raw.etapes.map((s: any, idx: number) => ({
     id: Number(s.id ?? idx + 1),
@@ -307,10 +424,39 @@ function adaptSubmission(raw: Record<string, any>): import('@/types').Submission
  */
 export const api = {
   // apprenant
-  me: () => (USE_MOCK ? mockApi.getMe() : http.get<import('@/types').UserProfile>('/me')),
-  dashboard: () => (USE_MOCK ? mockApi.getDashboard() : http.get<import('@/types').DashboardData>('/dashboard')),
-  updateProfile: (patch: Parameters<typeof mockApi.updateProfile>[0]) =>
-    USE_MOCK ? mockApi.updateProfile(patch) : http.patch<import('@/types').UserProfile>('/me', patch),
+  me: async () => {
+    if (USE_MOCK) return mockApi.getMe()
+    return adaptProfile(extractData(await http.get<{ data: Record<string, any> }>('/me')))
+  },
+  dashboard: async () => {
+    if (USE_MOCK) return mockApi.getDashboard()
+    const [dashboard, me] = await Promise.all([
+      http.get<{ data: Record<string, any> }>('/dashboard'),
+      http.get<{ data: Record<string, any> }>('/me'),
+    ])
+    const base = adaptDashboard(extractData(dashboard), extractData(me))
+    // Données secondaires : une panne n'empêche pas l'affichage du tableau de bord.
+    const [levels, missions, leaderboard, tracks] = await Promise.all([
+      api.levels().catch(() => []),
+      api.missions().catch(() => []),
+      api.leaderboard('month').catch(() => []),
+      api.tracks().catch(() => []),
+    ])
+    return {
+      ...base,
+      level: levels.find((l) => l.level === base.level.level) ?? base.level,
+      nextLevel: base.nextLevel ? levels.find((l) => l.level === base.nextLevel!.level) ?? base.nextLevel : null,
+      leaderboardPreview: leaderboard.slice(0, 5).map((e) => ({ ...e, isCurrentUser: e.userId === base.profile.id })),
+      trackSnapshot: tracks,
+      nextMissions: missions.filter((m) => !m.claimed),
+    }
+  },
+  updateProfile: async (patch: Parameters<typeof mockApi.updateProfile>[0]) => {
+    if (USE_MOCK) return mockApi.updateProfile(patch)
+    return adaptProfile(extractData(await http.patch<{ data: Record<string, any> }>('/me', patch)))
+  },
+  /** Révoque le jeton Sanctum courant côté serveur. */
+  logout: () => (USE_MOCK ? Promise.resolve(undefined) : http.post<unknown>('/auth/logout')),
 
   // quêtes
   quests: async (params?: Record<string, string | undefined>) => {
@@ -333,12 +479,17 @@ export const api = {
         ),
 
   // progression
-  ledger: () => (USE_MOCK ? mockApi.getLedger() : http.get<import('@/types').LedgerEntry[]>('/ledger')),
-  leaderboard: (period: string) =>
-    USE_MOCK ? mockApi.getLeaderboard(period) : http.get<import('@/types').LeaderboardEntry[]>(`/leaderboards?period=${period}`),
-  levels: () => (USE_MOCK ? mockApi.getLevels() : http.get<import('@/types').LevelConfig[]>('/levels')),
-  tracks: () => (USE_MOCK ? mockApi.getTracks() : http.get<import('@/types').Track[]>('/tracks')),
-  badges: () => (USE_MOCK ? mockApi.getBadges() : http.get<import('@/types').Badge[]>('/badges')),
+  ledger: async () =>
+    USE_MOCK ? mockApi.getLedger() : A.unwrapList(await http.get<unknown>('/ledger'), '/ledger').map(A.adaptLedgerEntry),
+  leaderboard: async (period: string) => {
+    if (USE_MOCK) return mockApi.getLeaderboard(period)
+    const payload = await http.get<unknown>(`/leaderboards?period=${encodeURIComponent(period)}`)
+    const userId = currentUserId()
+    return A.unwrapList(payload, '/leaderboards').map((e) => A.adaptLeaderboardEntry(e, userId))
+  },
+  levels: async () => (USE_MOCK ? mockApi.getLevels() : A.unwrapList(await http.get<unknown>('/levels'), '/levels').map(A.adaptLevel)),
+  tracks: async () => (USE_MOCK ? mockApi.getTracks() : A.unwrapList(await http.get<unknown>('/tracks'), '/tracks').map(A.adaptTrack)),
+  badges: async () => (USE_MOCK ? mockApi.getBadges() : A.adaptBadges(await http.get<unknown>('/badges'))),
   paths: async () => {
     if (USE_MOCK) return mockApi.getPaths()
     const payload = await http.get<{ data: Record<string, any>[] } | Record<string, any>[]>('/paths')
@@ -366,16 +517,22 @@ export const api = {
     )
     return extractData(payload)
   },
-  missions: () => (USE_MOCK ? mockApi.getMissions() : http.get<import('@/types').Mission[]>('/missions')),
+  missions: async () =>
+    USE_MOCK ? mockApi.getMissions() : A.unwrapList(await http.get<unknown>('/missions'), '/missions').map(A.adaptMission),
   claimMission: (id: number) => (USE_MOCK ? mockApi.claimMission(id) : http.post<import('@/types').Mission>(`/missions/${id}/claim`)),
-  certifications: () => (USE_MOCK ? mockApi.getCertifications() : http.get<import('@/types').Certification[]>('/certifications')),
+  certifications: async () => {
+    if (USE_MOCK) return mockApi.getCertifications()
+    return extractData(await http.get<{ data: import('@/types').Certification[] }>('/certifications'))
+  },
 
   // compétitions
-  challenges: () => (USE_MOCK ? mockApi.getChallenges() : http.get<import('@/types').Challenge[]>('/challenges')),
+  challenges: async () =>
+    USE_MOCK ? mockApi.getChallenges() : A.unwrapList(await http.get<unknown>('/challenges'), '/challenges').map(A.adaptChallenge),
   joinChallenge: (id: number) => (USE_MOCK ? mockApi.joinChallenge(id) : http.post<import('@/types').Challenge>(`/challenges/${id}/join`)),
 
   // boutique
-  rewards: () => (USE_MOCK ? mockApi.getRewards() : http.get<import('@/types').Reward[]>('/rewards')),
+  rewards: async () =>
+    USE_MOCK ? mockApi.getRewards() : A.unwrapList(await http.get<unknown>('/rewards'), '/rewards').map(A.adaptReward),
   purchaseReward: (id: number) =>
     USE_MOCK ? mockApi.purchaseReward(id) : http.post<{ order: import('@/types').RewardOrder; balance: number }>(`/rewards/${id}/purchase`),
 
@@ -419,11 +576,33 @@ export const api = {
   // aucune action de vote n'est exposée dans l'interface.
   reportThread: (threadId: number, reason: string, solutionId?: number) =>
     USE_MOCK
-      ? mockApi.reportThread(threadId, reason)
+      ? mockApi.reportThread(threadId, reason, solutionId)
       : http.post(`/forge/threads/${threadId}/report`, solutionId ? { raison: reason, solution_id: solutionId } : { raison: reason }),
 
+  // modération de la Forge
+  moderationReports: async (status: import('@/types').ModerationReportStatus = 'ouverte') => {
+    if (USE_MOCK) return mockApi.getModerationReports(status)
+    const payload = await http.get<{ data: Record<string, any>[] }>(`/admin/moderation/reports?statut=${status}&limite=100`)
+    return extractData(payload).map(adaptModerationReport)
+  },
+  resolveReport: (id: number, payload: { decision: 'resolue' | 'rejetee'; action: import('@/types').ModerationAction; note?: string }) =>
+    USE_MOCK
+      ? mockApi.resolveReport(id, payload.decision, payload.action)
+      : http.post<{ data: { id: number; statut: string; action: string } }>(`/admin/moderation/reports/${id}/resolve`, {
+          decision: payload.decision,
+          action: payload.action,
+          note: payload.note?.trim() || undefined,
+        }),
+
   // administration
-  adminOverview: () => (USE_MOCK ? mockApi.getAdminOverview() : http.get<import('@/types').AdminOverview>('/admin/analytics')),
+  adminOverview: async () => {
+    if (USE_MOCK) return mockApi.getAdminOverview()
+    const [analytics, submissions] = await Promise.all([
+      http.get<unknown>('/admin/analytics'),
+      api.adminSubmissions().catch(() => []),
+    ])
+    return A.adaptAdminOverview(A.unwrap(analytics), submissions.filter((s) => s.status === 'en_attente'))
+  },
   adminSubmissions: async () => {
     if (USE_MOCK) return mockApi.getAdminSubmissions()
     const payload = await http.get<{ data: Record<string, any>[] } | Record<string, any>[]>('/admin/submissions?limite=100')
@@ -434,14 +613,30 @@ export const api = {
     const payload = await http.post<{ data: Record<string, any> } | Record<string, any>>(`/admin/submissions/${id}/review`, { decision, feedback })
     return adaptSubmission(extractData(payload))
   },
-  adminRules: () => (USE_MOCK ? mockApi.getAdminRules() : http.get<import('@/types').XpRule[]>('/admin/rules/xp')),
+  adminRules: async () =>
+    USE_MOCK ? mockApi.getAdminRules() : A.unwrapList(await http.get<unknown>('/admin/rules/xp'), '/admin/rules/xp').map(A.adaptXpRule),
   updateRule: (id: number, patch: Partial<import('@/types').XpRule>) =>
     USE_MOCK ? mockApi.updateRule(id, patch) : http.patch<import('@/types').XpRule>(`/admin/rules/xp/${id}`, patch),
-  adminOrders: () => (USE_MOCK ? mockApi.getAdminOrders() : http.get<import('@/types').RewardOrder[]>('/admin/orders')),
+  adminOrders: async () =>
+    USE_MOCK ? mockApi.getAdminOrders() : A.unwrapList(await http.get<unknown>('/admin/orders'), '/admin/orders').map(A.adaptOrder),
   updateOrder: (id: number, status: import('@/types').RewardOrder['status']) =>
     USE_MOCK ? mockApi.updateOrder(id, status) : http.patch<import('@/types').RewardOrder>(`/admin/orders/${id}`, { status }),
-  adminStudents: () =>
-    USE_MOCK ? mockApi.getAdminStudents() : http.get<Awaited<ReturnType<typeof mockApi.getAdminStudents>>>('/admin/students'),
+  adminStudents: async () => {
+    if (USE_MOCK) return mockApi.getAdminStudents()
+    const rows = A.unwrapList(await http.get<unknown>('/admin/students'), '/admin/students')
+    const isStudent = (r: Record<string, any>) =>
+      !Array.isArray(r.roles) || r.roles.some((role: { code?: string } | string) => (typeof role === 'string' ? role : role.code) === 'student')
+    return rows.filter(isStudent).map(A.adaptAdminStudent)
+  },
+}
+
+function currentUserId(): number | undefined {
+  try {
+    const raw = window.localStorage.getItem('code212.auth')
+    return raw ? Number(JSON.parse(raw).id) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function qs(params?: Record<string, string | undefined>) {

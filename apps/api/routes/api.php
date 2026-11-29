@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\XpRuleAdminController;
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BadgeController;
+use App\Http\Controllers\Api\V1\CertificationController;
 use App\Http\Controllers\Api\V1\ChallengeController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\ForgeController;
@@ -112,6 +113,9 @@ Route::prefix('v1')->middleware([ForceJsonResponse::class])->group(function (): 
         Route::get('paths/{path}', [LearningPathController::class, 'show']);
         Route::get('paths/{path}/modules/{step}', [\App\Http\Controllers\Api\V1\ModuleController::class, 'show']);
         Route::post('exercises/{exercise}/attempt', [\App\Http\Controllers\Api\V1\ModuleController::class, 'submitExercise'])->middleware('abilities:write');
+
+        // --- Certifications -------------------------------------------------------
+        Route::get('certifications', [CertificationController::class, 'index']);
 
         // --- Missions ------------------------------------------------------------
         Route::get('missions', [MissionController::class, 'index']);
