@@ -82,6 +82,12 @@ class LearningPathSeeder extends Seeder
                     ['Mission exploration', 'mission', 'M-VEILLE', 60],
                 ],
             ],
+            [
+                'code' => IaDataPathContent::PATH_CODE, 'title' => 'IA & Data Science', 'track' => 'codeur',
+                'levels' => [4, 8], 'xp' => 540, 'germes' => 108,
+                'description' => 'Prompting, modèles, analyse de données et mise en production raisonnée, en 3 modules progressifs.',
+                'steps' => array_map(fn (array $module) => $module['step'], IaDataPathContent::MODULES),
+            ],
         ];
 
         foreach ($paths as $position => $path) {
@@ -126,6 +132,10 @@ class LearningPathSeeder extends Seeder
                         $this->seedFullStackModule3($stepModel);
                         $this->seedFullStackModule3Extras($stepModel);
                     }
+                }
+
+                if ($path['code'] === IaDataPathContent::PATH_CODE) {
+                    $this->seedLessons($stepModel, IaDataPathContent::MODULES[$index]['lessons']);
                 }
             }
 
@@ -529,6 +539,37 @@ class LearningPathSeeder extends Seeder
             self::question('q2', 'L’API répond 422 avec { message, errors }. Que doit faire l’interface ?', ['Afficher les erreurs à côté des champs concernés', 'Réessayer la requête en boucle', 'Considérer la soumission comme acceptée', 'Vider le formulaire sans rien dire'], 'a', 'Le 422 décrit les champs à corriger : on les montre à l’apprenant.'),
             self::question('q3', 'Après une soumission de quête, où lire son statut « en attente » ?', ['Dans le localStorage', 'Dans la réponse de l’API (data.statut)', 'Dans une variable globale', 'Dans le titre de la page'], 'b', 'L’état fait foi côté serveur ; le front affiche ce que l’API renvoie.'),
         ]);
+    }
+
+    /**
+     * Chapitres d'un module et leur QCM à pool, à partir d'un contenu déclaratif
+     * (voir IaDataPathContent). Idempotent.
+     *
+     * @param  list<array<string, mixed>>  $lessons
+     */
+    private function seedLessons(PathStep $step, array $lessons): void
+    {
+        foreach ($lessons as $index => $lesson) {
+            $model = ModuleLesson::query()->updateOrCreate(
+                ['path_step_id' => $step->getKey(), 'order_index' => $index + 1],
+                [
+                    'title' => $lesson['title'],
+                    'summary' => $lesson['summary'],
+                    'key_points' => $lesson['key_points'],
+                    'content' => $lesson['content'],
+                    'example_code' => $lesson['example_code'],
+                    'example_explanation' => $lesson['example_explanation'],
+                    'estimated_minutes' => $lesson['estimated_minutes'],
+                ]
+            );
+
+            $pool = [];
+            foreach ($lesson['pool'] as $i => [$question, $labels, $correct, $explanation]) {
+                $pool[] = self::question('q'.($i + 1), $question, $labels, $correct, $explanation);
+            }
+
+            $this->seedPoolExercise($model, $lesson['quiz'], $pool);
+        }
     }
 
     /**
