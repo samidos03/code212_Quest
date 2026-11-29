@@ -432,6 +432,8 @@ export interface DashboardData {
   level: LevelConfig
   nextLevel: LevelConfig | null
   weeklyActivity: { day: string; xp: number; label: string }[]
+  /** Évolution des XP sur 7 jours par rapport aux 7 jours précédents (null si rien à comparer). */
+  weeklyTrendPercent?: number | null
   recentBadges: Badge[]
   activeQuests: Quest[]
   recommendedQuests: Quest[]

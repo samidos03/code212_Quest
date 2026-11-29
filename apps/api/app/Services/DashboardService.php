@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Enums\EnrollmentStatus;
 use App\Enums\SubmissionStatus;
+use App\Models\Mission;
 use App\Models\Quest;
 use App\Models\User;
 use App\Models\XpLedgerEntry;
@@ -20,6 +21,8 @@ final class DashboardService
     public function __construct(
         private readonly LevelService $levels,
         private readonly LeaderboardService $leaderboard,
+        private readonly ActivityService $activity,
+        private readonly MissionService $missions,
     ) {
     }
 
@@ -39,6 +42,12 @@ final class DashboardService
             ->latest('id')
             ->limit($recentLimit)
             ->get();
+
+        $openMissions = Mission::query()->where('active', true)->orderBy('position')->get()
+            ->filter(static fn (Mission $mission): bool => $mission->isOpen())
+            ->values();
+        $missionProgress = $this->missions->progressFor($user, $openMissions);
+        $monthStart = LeaderboardService::periodStart('mois');
 
         return [
             'progression' => $progression,
@@ -93,7 +102,26 @@ final class DashboardService
             'classement' => [
                 'position' => $this->leaderboard->positionOf($user),
                 'consentement' => (bool) $user->competition_opt_in,
+                // Top 5 du mois : uniquement les participants consentants, par pseudonyme.
+                'top_mois' => $this->leaderboard->ranking(null, 5, $monthStart)->all(),
             ],
+            'serie' => $this->activity->streak($user),
+            'semaine' => $this->activity->lastSevenDays($user),
+            'missions' => $openMissions
+                ->reject(static fn (Mission $mission): bool => $missionProgress[(int) $mission->getKey()]['revendiquee'] ?? false)
+                ->take(3)
+                ->map(static fn (Mission $mission): array => [
+                    'id' => $mission->getKey(),
+                    'code' => $mission->code,
+                    'titre' => $mission->title,
+                    'type' => $mission->kind?->value,
+                    'xp' => (int) $mission->xp_reward,
+                    'germes' => (int) $mission->germes_reward,
+                    'fin_le' => $mission->ends_at?->toIso8601String(),
+                    ...$missionProgress[(int) $mission->getKey()],
+                ])
+                ->values()
+                ->all(),
             'journal' => $recentLedger->map(static fn (XpLedgerEntry $entry): array => [
                 'id' => $entry->id,
                 'evenement' => $entry->source_event,

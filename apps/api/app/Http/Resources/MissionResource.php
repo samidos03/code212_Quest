@@ -12,6 +12,19 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class MissionResource extends JsonResource
 {
+    /** @var array{progression: int, cible: int, revendiquee: bool}|null */
+    private ?array $progress = null;
+
+    /**
+     * @param  array{progression: int, cible: int, revendiquee: bool}|null  $progress
+     */
+    public function withProgress(?array $progress): static
+    {
+        $this->progress = $progress;
+
+        return $this;
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -31,7 +44,9 @@ class MissionResource extends JsonResource
             'debut_le' => $this->starts_at?->toIso8601String(),
             'fin_le' => $this->ends_at?->toIso8601String(),
             'actif' => (bool) $this->active,
-            'revendiquee' => $this->when(isset($this->pivot), fn (): bool => (bool) $this->pivot->claimed),
+            'revendiquee' => (bool) ($this->progress['revendiquee'] ?? false),
+            'progression' => (int) ($this->progress['progression'] ?? 0),
+            'cible' => (int) ($this->progress['cible'] ?? 1),
         ];
     }
 }

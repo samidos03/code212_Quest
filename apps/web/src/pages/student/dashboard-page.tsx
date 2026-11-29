@@ -183,9 +183,11 @@ export function DashboardPage() {
                 <p className="kicker">Ton activité</p>
                 <h3 className="mt-1 font-display text-[18px] font-bold text-fg">Une semaine productive</h3>
               </div>
-              {hasActivity && (
-                <Badge variant="success" className="gap-1">
-                  <TrendingUp className="h-3 w-3" /> +18,4 %
+              {hasActivity && data2.weeklyTrendPercent != null && (
+                <Badge variant={data2.weeklyTrendPercent >= 0 ? 'success' : 'warning'} className="gap-1">
+                  <TrendingUp className="h-3 w-3" />
+                  {data2.weeklyTrendPercent >= 0 ? '+' : ''}
+                  {data2.weeklyTrendPercent.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %
                 </Badge>
               )}
             </div>

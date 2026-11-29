@@ -23,13 +23,16 @@ class LeaderboardController extends Controller
     public function index(Request $request): JsonResponse
     {
         $trackCode = $request->filled('voie') ? (string) $request->string('voie') : null;
-        $entries = $this->leaderboard->ranking($trackCode, $request->integer('limite'));
+        $period = $request->filled('period') ? (string) $request->string('period') : null;
+        $since = LeaderboardService::periodStart($period);
+        $entries = $this->leaderboard->ranking($trackCode, $request->integer('limite') ?: null, $since);
 
         return ApiResponse::collection(
             LeaderboardEntryResource::collection($entries),
             [
                 'voie' => $trackCode,
-                'ma_position' => $this->leaderboard->positionOf($request->user(), $trackCode),
+                'periode' => $since === null ? 'all_time' : $period,
+                'ma_position' => $this->leaderboard->positionOf($request->user(), $trackCode, $since),
                 'consentement' => [
                     'mode_competition' => (bool) $request->user()->competition_opt_in,
                     'policy' => 'Les participants n affine que leur pseudonyme ; aucune donnee personnelle n est exposee.',

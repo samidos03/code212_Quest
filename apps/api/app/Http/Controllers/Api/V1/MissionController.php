@@ -26,14 +26,19 @@ class MissionController extends Controller
         $user = $request->user();
 
         $missions = Mission::query()
-            ->with(['claims' => static fn ($query) => $query->where('user_id', $user->getKey())])
             ->when($request->filled('voie'), static fn ($q) => $q->where('track_code', $request->string('voie')))
             ->when($request->filled('type'), static fn ($q) => $q->where('kind', $request->string('type')))
             ->where('active', true)
             ->orderBy('position')
             ->get();
 
-        return ApiResponse::collection(MissionResource::collection($missions));
+        $progress = $this->missions->progressFor($user, $missions);
+
+        return ApiResponse::collection(
+            $missions->map(static fn (Mission $mission): array => (new MissionResource($mission))
+                ->withProgress($progress[(int) $mission->getKey()] ?? null)
+                ->resolve($request))->values()->all()
+        );
     }
 
     /**
