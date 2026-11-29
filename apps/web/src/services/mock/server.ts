@@ -52,6 +52,9 @@ import type {
   Track,
   UserProfile,
   ForgeAuthorIdentity,
+  ModerationAction,
+  ModerationReport,
+  ModerationReportStatus,
   XpRule,
 } from '@/types'
 
@@ -99,6 +102,7 @@ interface MockState {
   rulesEnabled: Record<number, boolean>
   forgeThreads: ForgeThread[]
   forgeSolutions: ForgeSolution[]
+  forgeReports: ModerationReport[]
 }
 
 const defaultState = (): MockState => ({
@@ -132,6 +136,18 @@ const defaultState = (): MockState => ({
   rulesEnabled: {},
   forgeThreads: [],
   forgeSolutions: [],
+  forgeReports: adminOverview.moderationQueue.map((item, index) => ({
+    id: item.id,
+    type: item.type === 'solution' ? 'reponse' : 'discussion',
+    threadId: seedThreads[index % seedThreads.length]?.id ?? 1,
+    threadTitle: item.title,
+    solutionId: null,
+    excerpt: '',
+    reason: item.reason,
+    status: 'ouverte',
+    reporter: item.reporter,
+    createdAt: item.createdAt,
+  })),
 })
 
 let state: MockState = load()
@@ -619,10 +635,40 @@ export const mockApi = {
     return { likes: thread.likes + (index >= 0 ? 0 : 1), liked: index < 0 }
   },
 
-  async reportThread(threadId: number, reason: string): Promise<void> {
+  async reportThread(threadId: number, reason: string, solutionId?: number): Promise<void> {
     await delay(200)
-    void threadId
-    void reason
+    const thread = [...state.forgeThreads, ...seedThreads].find((t) => t.id === threadId)
+    state.forgeReports = [
+      {
+        id: Math.max(0, ...state.forgeReports.map((r) => r.id)) + 1,
+        type: solutionId ? 'reponse' : 'discussion',
+        threadId,
+        threadTitle: thread?.title ?? `Fil #${threadId}`,
+        solutionId: solutionId ?? null,
+        excerpt: '',
+        reason,
+        status: 'ouverte',
+        reporter: currentUser.pseudonym,
+        createdAt: new Date().toISOString(),
+      },
+      ...state.forgeReports,
+    ]
+    persist()
+  },
+
+  async getModerationReports(status: ModerationReportStatus): Promise<ModerationReport[]> {
+    await delay(180)
+    return state.forgeReports.filter((r) => r.status === status)
+  },
+
+  async resolveReport(id: number, decision: 'resolue' | 'rejetee', action: ModerationAction) {
+    await delay(220)
+    const report = state.forgeReports.find((r) => r.id === id)
+    if (!report) throw new Error('Signalement introuvable')
+    if (report.status !== 'ouverte') throw new Error('Ce signalement a déjà été traité.')
+    report.status = decision
+    persist()
+    return { data: { id, statut: decision, action: decision === 'rejetee' ? 'aucune' : action } }
   },
 
   /* ------------------------------------------------------------------ admin */

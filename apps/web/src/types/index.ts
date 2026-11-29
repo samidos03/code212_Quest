@@ -463,6 +463,24 @@ export interface AdminOverview {
   moderationQueue: { id: number; type: 'discussion' | 'solution'; title: string; reason: string; reporter: string; createdAt: string }[]
 }
 
+export type ModerationReportStatus = 'ouverte' | 'resolue' | 'rejetee'
+export type ModerationAction = 'aucune' | 'masquer' | 'verrouiller'
+
+/** Signalement de la Forge tel que la file de modération le traite. */
+export interface ModerationReport {
+  id: number
+  type: 'discussion' | 'reponse'
+  threadId: number
+  threadTitle: string
+  threadStatus?: string
+  solutionId?: number | null
+  excerpt: string
+  reason: string
+  status: ModerationReportStatus
+  reporter: string
+  createdAt: string
+}
+
 export interface XpRule {
   id: number
   code: string

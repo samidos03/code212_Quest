@@ -127,6 +127,51 @@ class ForgeCycleTest extends TestCase
         $this->assertSame(1, ForgeReport::query()->count());
     }
 
+    #[Test]
+    public function un_moderateur_traite_un_signalement_une_seule_fois(): void
+    {
+        $threadId = $this->createThread();
+
+        $this->signIn($this->helper);
+        $solutionId = $this->postJson("/api/v1/forge/threads/{$threadId}/replies", [
+            'contenu' => 'Achetez ma formation en ligne, lien en description.',
+        ])->json('data.id');
+
+        $this->signIn($this->other);
+        $reportId = $this->postJson("/api/v1/forge/threads/{$threadId}/report", [
+            'raison' => 'Publicité sans rapport avec la question.',
+            'solution_id' => $solutionId,
+        ])->assertCreated()->json('data.signalement_id');
+
+        // Un apprenant ne voit pas la file de modération.
+        $this->getJson('/api/v1/admin/moderation/reports')->assertForbidden();
+
+        $this->signIn($this->makeUser(['roles' => ['moderator']]));
+        $this->getJson('/api/v1/admin/moderation/reports?statut=ouverte')
+            ->assertOk()
+            ->assertJsonPath('data.0.type', 'reponse')
+            ->assertJsonPath('data.0.fil_id', $threadId)
+            ->assertJsonPath('data.0.fil_titre', 'Fetch renvoie une promesse vide')
+            ->assertJsonPath('data.0.extrait', 'Achetez ma formation en ligne, lien en description.');
+
+        $this->postJson("/api/v1/admin/moderation/reports/{$reportId}/resolve", ['decision' => 'resolue', 'action' => 'bannir'])
+            ->assertStatus(422);
+
+        $this->postJson("/api/v1/admin/moderation/reports/{$reportId}/resolve", [
+            'decision' => 'resolue',
+            'action' => 'masquer',
+            'note' => 'Publicité, fil masqué.',
+        ])->assertOk()->assertJsonPath('data.statut', 'resolue');
+
+        // Le signalement vise la réponse : le fil est retrouvé par la réponse puis masqué.
+        $this->getJson("/api/v1/forge/threads/{$threadId}")->assertJsonPath('data.statut', 'masquee');
+        $this->assertSame(1, AuditLog::query()->where('action', 'admin.report_resolved')->count());
+
+        $this->postJson("/api/v1/admin/moderation/reports/{$reportId}/resolve", ['decision' => 'rejetee'])
+            ->assertStatus(409);
+        $this->getJson('/api/v1/admin/moderation/reports?statut=ouverte')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     private function createThread(string $title = 'Fetch renvoie une promesse vide'): int
     {
         $this->signIn($this->asker);
