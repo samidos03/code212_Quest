@@ -27,6 +27,7 @@ import type {
   XpRule,
 } from '@/types'
 import { FULLSTACK_PATH_ID, fullStackModules } from './fullstack-fixture'
+import { IA_DATA_PATH_ID, iaDataFinalQuests, iaDataModules } from './ia-data-fixture'
 
 const now = Date.now()
 const iso = (daysAgo: number, hour = 10) => {
@@ -286,6 +287,15 @@ const questSeeds: Array<{
       ['Intégration Full-Stack : API REST & Frontend', 'livrable', 100, 10, 'Syntaxe : fetch("/api/v1/...") + affichage React. Exemple : chargement asynchrone d une liste. Test : soumettre le livrable complet.'],
     ],
   },
+  // Quêtes finales des modules du parcours IA & Data Science (ids 14 à 16).
+  ...iaDataFinalQuests.map((q) => ({
+    id: q.id, slug: q.code.toLowerCase(), title: q.title, subtitle: q.stepTitle,
+    category: 'Intelligence artificielle', track: 'codeur' as TrackCode, difficulty: q.difficulty as Quest['difficulty'],
+    xpReward: q.xp, trackPoints: Math.round(q.xp / 2), germs: Math.round(q.xp / 5),
+    minutes: q.minutes, participants: 0, rate: 0, author: 'Centre CODE212', icon: '✦', gradient: 'magenta', days: 2, prereq: [],
+    objectives: [q.description], badges: [],
+    steps: [[q.stepTitle, 'livrable', q.xp, q.minutes, q.stepDescription] as StepSeed],
+  })),
 ]
 
 export const quests: Quest[] = questSeeds.map((q) => ({
@@ -419,11 +429,22 @@ export const paths: LearningPath[] = [
     })),
   },
   {
-    id: 2, slug: 'ia-data', title: 'IA & Data Science',
+    id: IA_DATA_PATH_ID, slug: 'ia-data', title: 'IA & Data Science',
     description: 'Prompting, modèles, analyse de données et mise en production raisonnée.',
-    track: 'codeur', level: 'avance', quests: [1, 4, 12], progress: 28, xpReward: 4100,
+    track: 'codeur', level: 'avance', quests: iaDataModules.map((m) => m.finalQuest.id), progress: 0, xpReward: 540,
     estimatedHours: 18, enrolled: true, icon: '✦', gradient: 'magenta',
     skills: ['Prompt engineering', 'Pandas', 'Statistiques', 'Éthique'],
+    // Mêmes modules, ordre et quêtes finales que le seeder Laravel (IaDataPathContent).
+    modules: iaDataModules.map((m) => ({
+      id: m.id,
+      title: m.title,
+      description: m.description,
+      order: m.order,
+      status: m.order === 1 ? 'en_cours' : 'verrouille',
+      exercisesTotal: m.lessons.reduce((n, l) => n + l.exercises.length, 0),
+      exercisesPassed: 0,
+      questId: m.finalQuest.id,
+    })),
   },
   {
     id: 3, slug: 'cyber', title: 'Cybersécurité Offensive & Défensive',

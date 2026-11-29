@@ -162,6 +162,9 @@ class QuestSeeder extends Seeder
             ],
         ];
 
+        // Quêtes finales des modules du parcours IA & Data Science.
+        $quests = [...$quests, ...IaDataPathContent::QUESTS];
+
         foreach ($quests as $index => $data) {
             $quest = Quest::query()->updateOrCreate(
                 ['code' => $data['code']],

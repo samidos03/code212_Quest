@@ -30,6 +30,8 @@ import {
   xpRules as seedRules,
 } from './db'
 import { fullStackModules } from './fullstack-fixture'
+import { iaDataModules } from './ia-data-fixture'
+
 import type {
   AdminOverview,
   Badge,
@@ -57,6 +59,10 @@ import type {
   ModerationReportStatus,
   XpRule,
 } from '@/types'
+
+/** Modules de tous les parcours, identifiants uniques (Full-Stack 1-3, IA & Data 4-6). */
+const pathModules = [...fullStackModules, ...iaDataModules]
+
 
 const forgeAuthorProfiles: Record<number, ForgeAuthorIdentity> = {
   3: { pseudonym: 'Équipe CODE212', type: 'Créateur', role: 'admin', communityRoles: ['admin', 'team'], level: 10, levelTitle: 'Directeur de la Forge', levelProgress: 78, xp: 6400, germs: 980, messageCount: 214, badges: [{ id: 'team-1', name: 'Mentor de la Forge' }, { id: 'team-2', name: 'Pilier de la communauté' }] },
@@ -386,7 +392,7 @@ export const mockApi = {
 
   async getModuleDetail(pathId: number, stepId: number): Promise<import('@/types').ModuleDetail> {
     await delay()
-    const module = fullStackModules.find((m) => m.id === stepId) ?? fullStackModules[0]
+    const module = pathModules.find((m) => m.id === stepId) ?? pathModules[0]
     const exercises = module.lessons.flatMap((l) => l.exercises)
     const passed = exercises.filter((e) => exerciseState[e.id]?.passed).length
     const summary = seedPaths.find((p) => p.id === pathId)?.modules?.find((m) => m.id === module.id)
@@ -434,7 +440,7 @@ export const mockApi = {
 
   async submitExercise(exerciseId: number, answer: string, questionId?: string): Promise<{ reussi: boolean; message: string; tentative: number }> {
     await delay(300)
-    const exercise = fullStackModules.flatMap((m) => m.lessons.flatMap((l) => l.exercises)).find((e) => e.id === exerciseId)
+    const exercise = pathModules.flatMap((m) => m.lessons.flatMap((l) => l.exercises)).find((e) => e.id === exerciseId)
     const question = exercise?.pool.find((q) => q.id === questionId)
     if (!exercise || !question) throw new Error('Question inconnue pour ce QCM. Rechargez le chapitre.')
 
