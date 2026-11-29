@@ -6,8 +6,13 @@ permissions:
 on:
   push:
     branches: [ main, develop ]
+  # Toutes les PR : les PR empilées (feat/* -> feat/*) doivent aussi passer la CI.
   pull_request:
-    branches: [ main, develop ]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   repository-hygiene:
@@ -41,7 +46,9 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install dependencies
         run: npm ci
-      - name: Typecheck and build production bundle
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build production bundle
         run: npm run build
 
   backend:
