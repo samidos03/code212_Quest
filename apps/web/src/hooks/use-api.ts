@@ -28,9 +28,14 @@ export function useEnrollQuest() {
 export function useSubmitStep(questId: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { stepId: number; content: string }) => api.submitStep(questId, payload.stepId, payload.content),
+    mutationFn: (payload: { stepId: number; content: string; notes?: string }) =>
+      api.submitStep(questId, payload.stepId, payload.content, payload.notes),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['quest', questId] })
+      // Le module et le parcours reflètent l'état « en attente » renvoyé par l'API.
+      qc.invalidateQueries({ queryKey: ['path'] })
+      qc.invalidateQueries({ queryKey: ['paths'] })
+      qc.invalidateQueries({ queryKey: ['admin', 'submissions'] })
       qc.invalidateQueries({ queryKey: ['ledger'] })
       qc.invalidateQueries({ queryKey: ['me'] })
     },
@@ -46,6 +51,43 @@ export const useLevels = () => useQuery({ queryKey: ['levels'], queryFn: api.lev
 export const useTracks = () => useQuery({ queryKey: ['tracks'], queryFn: api.tracks })
 export const useBadges = () => useQuery({ queryKey: ['badges'], queryFn: api.badges })
 export const usePaths = () => useQuery({ queryKey: ['paths'], queryFn: api.paths })
+export const usePath = (id: number) =>
+  useQuery({
+    queryKey: ['path', id],
+    queryFn: () => api.path(id),
+    enabled: Number.isInteger(id) && id > 0,
+  })
+export const useModuleDetail = (pathId: number, stepId: number) =>
+  useQuery({
+    queryKey: ['path', pathId, 'module', stepId],
+    queryFn: () => api.moduleDetail(pathId, stepId),
+    enabled: pathId > 0 && stepId > 0,
+  })
+export function useEnrollPath() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (pathId: number) => api.enrollPath(pathId),
+    onSuccess: (_, pathId) => {
+      qc.invalidateQueries({ queryKey: ['paths'] })
+      qc.invalidateQueries({ queryKey: ['path', pathId] })
+      qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+}
+export function useSubmitExercise() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { exerciseId: number; answer: string; questionId?: string; pathId?: number; stepId?: number }) =>
+      api.submitExercise(payload.exerciseId, payload.answer, payload.questionId),
+    onSuccess: (_, variables) => {
+      if (variables.pathId && variables.stepId) {
+        qc.invalidateQueries({ queryKey: ['path', variables.pathId, 'module', variables.stepId] })
+        qc.invalidateQueries({ queryKey: ['path', variables.pathId] })
+      }
+      qc.invalidateQueries({ queryKey: ['paths'] })
+    },
+  })
+}
 export const useMissions = () => useQuery({ queryKey: ['missions'], queryFn: api.missions })
 export const useCertifications = () => useQuery({ queryKey: ['certifications'], queryFn: api.certifications })
 export const useRewards = () => useQuery({ queryKey: ['rewards'], queryFn: api.rewards })
@@ -120,19 +162,11 @@ export function useAcceptSolution(threadId: number) {
   })
 }
 
-export function useLikeThread() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: number) => api.toggleLikeThread(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['forge'] })
-      qc.invalidateQueries({ queryKey: ['me'] })
-    },
-  })
-}
 
 export function useReportThread() {
-  return useMutation({ mutationFn: ({ id, reason }: { id: number; reason: string }) => api.reportThread(id, reason) })
+  return useMutation({
+    mutationFn: ({ id, reason, solutionId }: { id: number; reason: string; solutionId?: number }) => api.reportThread(id, reason, solutionId),
+  })
 }
 
 /* ------------------------------------------------------------------ profil */
@@ -159,7 +193,7 @@ export const useAdminStudents = () => useQuery({ queryKey: ['admin', 'students']
 export function useReviewSubmission() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { id: number; decision: 'validee' | 'rejetee'; feedback: string }) =>
+    mutationFn: (payload: { id: number; decision: import('@/types').ReviewDecision; feedback: string }) =>
       api.reviewSubmission(payload.id, payload.decision, payload.feedback),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin'] })

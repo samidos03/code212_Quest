@@ -29,6 +29,7 @@ import {
   weeklyActivity,
   xpRules as seedRules,
 } from './db'
+import { fullStackModules } from './fullstack-fixture'
 import type {
   AdminOverview,
   Badge,
@@ -155,6 +156,18 @@ function persist() {
 
 /** Latence simulée pour rendre l'UI réaliste (squelettes, états de chargement). */
 const delay = (ms = 180 + Math.random() * 220) => new Promise((r) => setTimeout(r, ms))
+
+/** Tentatives de QCM du mode mock (mémoire de session, pas de localStorage). */
+const exerciseState: Record<number, { passed: boolean; attempts: number }> = {}
+
+function shuffled<T>(items: T[]): T[] {
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy
+}
 
 function levelFor(xp: number): LevelConfig {
   return [...levels].reverse().find((l) => xp >= l.xpThreshold) ?? levels[0]
@@ -342,6 +355,85 @@ export const mockApi = {
   async getPaths(): Promise<LearningPath[]> {
     await delay()
     return seedPaths
+  },
+
+  async getPath(id: number): Promise<LearningPath> {
+    await delay()
+    const p = seedPaths.find((path) => path.id === id) ?? seedPaths[0]
+    return { ...p }
+  },
+
+  async enrollPath(id: number): Promise<{ inscription_id: number; parcours_id: number }> {
+    await delay(200)
+    return { inscription_id: 1, parcours_id: id }
+  },
+
+  async getModuleDetail(pathId: number, stepId: number): Promise<import('@/types').ModuleDetail> {
+    await delay()
+    const module = fullStackModules.find((m) => m.id === stepId) ?? fullStackModules[0]
+    const exercises = module.lessons.flatMap((l) => l.exercises)
+    const passed = exercises.filter((e) => exerciseState[e.id]?.passed).length
+    const summary = seedPaths.find((p) => p.id === pathId)?.modules?.find((m) => m.id === module.id)
+
+    return {
+      id: module.id,
+      pathId,
+      title: module.title,
+      description: module.description,
+      order: module.order,
+      status: summary?.status ?? (module.order === 1 ? 'en_cours' : 'verrouille'),
+      exercisesTotal: exercises.length,
+      exercisesPassed: passed,
+      exercisesCompleted: passed === exercises.length,
+      lessons: module.lessons.map((lesson) => ({
+        id: lesson.id,
+        title: lesson.title,
+        summary: lesson.summary,
+        keyPoints: lesson.keyPoints,
+        content: lesson.content,
+        exampleCode: lesson.exampleCode,
+        exampleExplanation: lesson.exampleExplanation,
+        order: lesson.order,
+        durationMinutes: lesson.durationMinutes,
+        exercises: lesson.exercises.map((exercise) => {
+          // Même tirage que l'API : une question du pool, options mélangées.
+          const question = exercise.pool[Math.floor(Math.random() * exercise.pool.length)]
+          return {
+            id: exercise.id,
+            title: exercise.title,
+            instructions: question.question,
+            validationType: 'qcm',
+            options: shuffled(question.options),
+            questionId: question.id,
+            poolSize: exercise.pool.length,
+            order: exercise.order,
+            passed: Boolean(exerciseState[exercise.id]?.passed),
+            attempts: exerciseState[exercise.id]?.attempts ?? 0,
+          }
+        }),
+      })),
+      finalQuest: { ...module.finalQuest, unlocked: true },
+    }
+  },
+
+  async submitExercise(exerciseId: number, answer: string, questionId?: string): Promise<{ reussi: boolean; message: string; tentative: number }> {
+    await delay(300)
+    const exercise = fullStackModules.flatMap((m) => m.lessons.flatMap((l) => l.exercises)).find((e) => e.id === exerciseId)
+    const question = exercise?.pool.find((q) => q.id === questionId)
+    if (!exercise || !question) throw new Error('Question inconnue pour ce QCM. Rechargez le chapitre.')
+
+    const entry = (exerciseState[exerciseId] ??= { passed: false, attempts: 0 })
+    entry.attempts += 1
+    const passed = answer.trim().toLowerCase() === question.correct
+    entry.passed ||= passed
+
+    return {
+      reussi: passed,
+      message: passed
+        ? `Bonne réponse ! ${question.explanation}`
+        : 'Ce n’est pas la bonne réponse. Relisez les points clés et réessayez !',
+      tentative: entry.attempts,
+    }
   },
 
   async getMissions(): Promise<Mission[]> {
@@ -550,10 +642,13 @@ export const mockApi = {
     return seedSubmissions.map((s) => ({ ...s, status: state.submissionStatus[s.id] ?? s.status }))
   },
 
-  async reviewSubmission(id: number, decision: 'validee' | 'rejetee', feedback: string): Promise<Submission> {
+  async reviewSubmission(id: number, decision: import('@/types').ReviewDecision, feedback: string): Promise<Submission> {
     await delay(300)
     const submission = seedSubmissions.find((s) => s.id === id)
     if (!submission) throw new Error('Soumission introuvable')
+    if (decision === 'a_revoir' && !feedback.trim()) {
+      throw new Error('Un commentaire est obligatoire pour renvoyer ou rejeter un livrable.')
+    }
     state.submissionStatus[id] = decision
     persist()
     if (decision === 'validee') {

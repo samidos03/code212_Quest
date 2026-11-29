@@ -39,6 +39,17 @@ class User extends Authenticatable
     use HasFactory;
     use Notifiable;
 
+    /**
+     * Valeurs par défaut alignées sur la base (niveau 1, aucun XP), pour qu'un
+     * modèle tout juste créé les expose sans rechargement.
+     *
+     * @var array<string, int>
+     */
+    protected $attributes = [
+        'level_no' => 1,
+        'xp_total' => 0,
+    ];
+
     protected $fillable = [
         'name',
         'email',
@@ -129,12 +140,17 @@ class User extends Authenticatable
 
     public function forgeThreads(): HasMany
     {
-        return $this->hasMany(ForgeThread::class);
+        return $this->hasMany(ForgeThread::class, 'author_id');
     }
 
     public function forgeSolutions(): HasMany
     {
-        return $this->hasMany(ForgeSolution::class);
+        return $this->hasMany(ForgeSolution::class, 'author_id');
+    }
+
+    public function pathEnrollments(): HasMany
+    {
+        return $this->hasMany(LearningPathEnrollment::class);
     }
 
     public function roleApplications(): HasMany

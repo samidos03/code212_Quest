@@ -10,7 +10,8 @@ export type TrackCode = 'codeur' | 'aidant' | 'batisseur' | 'explorateur'
 
 export type QuestDifficulty = 'debutant' | 'intermediaire' | 'avance' | 'expert'
 export type QuestStatus = 'brouillon' | 'publiee' | 'archivee'
-export type SubmissionStatus = 'en_attente' | 'validee' | 'rejetee'
+export type SubmissionStatus = 'en_attente' | 'validee' | 'rejetee' | 'a_revoir'
+export type ReviewDecision = 'validee' | 'a_revoir'
 export type ChallengeStatus = 'a_venir' | 'en_cours' | 'termine'
 export type ChallengeMode = 'solo' | 'equipe' | 'duel'
 export type BadgeRarity = 'commun' | 'rare' | 'epique' | 'legendaire'
@@ -133,6 +134,8 @@ export interface Submission {
   reviewerName?: string
   xpAwarded: number
   feedback?: string
+  /** Numéro de tentative de la quête (1 pour un premier dépôt). */
+  attempt?: number
 }
 
 export interface LedgerEntry {
@@ -209,6 +212,88 @@ export interface RewardOrder {
   createdAt: string
 }
 
+export type ModuleStatus =
+  | 'non_inscrit'
+  | 'verrouille'
+  | 'disponible'
+  | 'en_cours'
+  | 'quete_debloquee'
+  | 'en_attente'
+  | 'a_revoir'
+  | 'termine'
+
+export interface LessonExercise {
+  id: number
+  title: string
+  instructions: string
+  starterCode?: string
+  validationType: string
+  options?: { id: string; label: string }[]
+  /** Question tirée dans le pool du QCM ; à renvoyer avec la réponse. */
+  questionId?: string
+  /** Nombre de questions du pool (1 si le QCM n'a qu'une question). */
+  poolSize: number
+  order: number
+  passed: boolean
+  attempts: number
+}
+
+export interface ModuleLesson {
+  id: number
+  title: string
+  summary?: string
+  keyPoints?: string[]
+  content: string
+  exampleCode?: string
+  exampleExplanation?: string
+  order: number
+  durationMinutes: number
+  exercises: LessonExercise[]
+}
+
+export interface ModuleFinalQuest {
+  id: number
+  code: string
+  title: string
+  description: string
+  stepId?: number
+  xp: number
+  germs: number
+  unlocked: boolean
+  submission?: {
+    id: number
+    status: 'en_attente' | 'validee' | 'rejetee' | 'approuvee' | 'a_revoir'
+    attempt: number
+    trainerFeedback?: string
+    submittedAt?: string
+  }
+}
+
+export interface PathModuleSummary {
+  id: number
+  title: string
+  description?: string
+  order: number
+  status: ModuleStatus
+  exercisesTotal: number
+  exercisesPassed: number
+  questId?: number
+}
+
+export interface ModuleDetail {
+  id: number
+  pathId: number
+  title: string
+  description?: string
+  order: number
+  status: ModuleStatus
+  exercisesTotal: number
+  exercisesPassed: number
+  exercisesCompleted: boolean
+  lessons: ModuleLesson[]
+  finalQuest?: ModuleFinalQuest
+}
+
 export interface LearningPath {
   id: number
   slug: string
@@ -224,6 +309,7 @@ export interface LearningPath {
   icon: string
   gradient: string
   skills: string[]
+  modules?: PathModuleSummary[]
 }
 
 export interface Mission {
