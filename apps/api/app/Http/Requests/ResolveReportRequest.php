@@ -29,7 +29,7 @@ class ResolveReportRequest extends FormRequest
                 ForgeReportStatus::Dismissed->value,
             ])],
             'note' => ['nullable', 'string', 'max:2000'],
-            'action' => ['nullable', 'string', 'in:aucune,masquer,verrouiller,bannir'],
+            'action' => ['nullable', 'string', 'in:aucune,masquer,verrouiller'],
         ];
     }
 }

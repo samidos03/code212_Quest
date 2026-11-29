@@ -105,6 +105,22 @@ async function forgeRawCategories(): Promise<ForgeRaw[]> {
 
 /* ------------------------------------------- adaptateurs domaine (Laravel -> Web) */
 
+function adaptModerationReport(raw: Record<string, any>): import('@/types').ModerationReport {
+  return {
+    id: Number(raw.id),
+    type: raw.type === 'reponse' || raw.solution_id ? 'reponse' : 'discussion',
+    threadId: Number(raw.fil_id),
+    threadTitle: raw.fil_titre ?? `Fil #${raw.fil_id}`,
+    threadStatus: raw.fil_statut ?? undefined,
+    solutionId: raw.solution_id ?? null,
+    excerpt: raw.extrait ?? '',
+    reason: raw.raison ?? '',
+    status: raw.statut,
+    reporter: raw.signale_par ?? 'Membre',
+    createdAt: raw.cree_le,
+  }
+}
+
 function extractData<T>(payload: { data: T } | T): T {
   return payload && typeof payload === 'object' && 'data' in payload ? (payload as { data: T }).data : (payload as T)
 }
@@ -560,8 +576,23 @@ export const api = {
   // aucune action de vote n'est exposée dans l'interface.
   reportThread: (threadId: number, reason: string, solutionId?: number) =>
     USE_MOCK
-      ? mockApi.reportThread(threadId, reason)
+      ? mockApi.reportThread(threadId, reason, solutionId)
       : http.post(`/forge/threads/${threadId}/report`, solutionId ? { raison: reason, solution_id: solutionId } : { raison: reason }),
+
+  // modération de la Forge
+  moderationReports: async (status: import('@/types').ModerationReportStatus = 'ouverte') => {
+    if (USE_MOCK) return mockApi.getModerationReports(status)
+    const payload = await http.get<{ data: Record<string, any>[] }>(`/admin/moderation/reports?statut=${status}&limite=100`)
+    return extractData(payload).map(adaptModerationReport)
+  },
+  resolveReport: (id: number, payload: { decision: 'resolue' | 'rejetee'; action: import('@/types').ModerationAction; note?: string }) =>
+    USE_MOCK
+      ? mockApi.resolveReport(id, payload.decision, payload.action)
+      : http.post<{ data: { id: number; statut: string; action: string } }>(`/admin/moderation/reports/${id}/resolve`, {
+          decision: payload.decision,
+          action: payload.action,
+          note: payload.note?.trim() || undefined,
+        }),
 
   // administration
   adminOverview: async () => {
